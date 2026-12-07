@@ -1,11 +1,11 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY } from './config.js?v=2612071857';
-import { makeViewer, damageLevel } from './viewer.js?v=2612071857';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY } from './config.js?v=2612071901';
+import { makeViewer, damageLevel } from './viewer.js?v=2612071901';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 let toastT;
-const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3200); };
+const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), m.length > 40 ? 7000 : 3200); };
 const VIEWS = ['vSetup', 'vLogin', 'vReset', 'vHandle', 'vHome', 'vMe', 'vChat'];
 const show = v => VIEWS.forEach(x => { $(x).hidden = x !== v; });
 const hm = t => new Date(t).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
@@ -451,7 +451,11 @@ $('cNext').addEventListener('click', async () => {
     ['title', 'ctx', 'words', 'heart'].forEach(i => { $(i).value = ''; }); pic = null; $('file').value = ''; $('fragile').checked = false;
     $('dropTxt').textContent = '그림이나 사진을 고르세요'; $('aiNote').textContent = '';
     renderChat(true); toast('편지를 보냈어요');
-  } catch (_) { toast('보내지 못했어요. 잠시 뒤 다시 해 주세요.'); }
+  } catch (err) {
+    const m = String(err?.message || err?.error || err || '');
+    if (/fragile/i.test(m)) toast('닳는 편지를 쓰려면 Supabase에서 0003_damage.sql을 먼저 실행해 주세요. 체크를 끄면 바로 보낼 수 있어요.');
+    else toast('보내지 못했어요: ' + (m || '알 수 없는 오류'));
+  }
   finally { btn.disabled = false; btn.textContent = '보내기'; }
 });
 function shrink(file, max) {
