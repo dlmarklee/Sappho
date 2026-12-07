@@ -61,6 +61,7 @@ $('loginForm').addEventListener('submit', async e => {
   } finally { btn.disabled = false; }
 });
 
+$('otherAcct').addEventListener('click', async () => { await sb.auth.signOut({ scope: 'local' }).catch(() => {}); location.hash = ''; location.reload(); });
 $('handleForm').addEventListener('submit', async e => {
   e.preventDefault();
   const handle = $('hHandle').value.trim().toLowerCase(), display_name = $('hName').value.trim();
@@ -91,6 +92,10 @@ sb.auth.onAuthStateChange((event, session) => {
 
 async function afterLogin(user) {
   if (recovering) { show('vReset'); return; }
+  // 이 기기에 남은 로그인이 아직 유효한지 서버에 확인 (계정이 지워졌으면 로그아웃)
+  const { data: chk, error: chkErr } = await sb.auth.getUser();
+  if (chkErr || !chk?.user) { await sb.auth.signOut({ scope: 'local' }).catch(() => {}); booted = false; show('vLogin'); return; }
+  user = chk.user;
   const { data } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
   if (!data) { show('vHandle'); return; }
   me = data; people[me.id] = me; await startApp();
