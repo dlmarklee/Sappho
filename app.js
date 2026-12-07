@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY } from './config.js?v=2612071905';
-import { makeViewer, damageLevel } from './viewer.js?v=2612071905';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY } from './config.js?v=2612071910';
+import { makeViewer, damageLevel } from './viewer.js?v=2612071910';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -405,7 +405,10 @@ async function flushWear() {
   const d = m && viewer.damage(); if (!d) return;
   const row = { message_id: m.id, w: d.w, h: d.h, cells: d.cells, level: Math.min(1, d.level) };
   damage[m.id] = { ...(damage[m.id] || {}), ...row };
-  wearSaving = wearSaving.then(() => sb.from('letter_damage').upsert(row)).catch(() => {});
+  wearSaving = wearSaving.then(async () => {
+    const { error } = await sb.from('letter_damage').upsert(row);
+    if (error) toast('닳은 자리를 저장하지 못했어요: ' + (error.message || error.code));
+  }).catch(() => {});
   await wearSaving;
 }
 addEventListener('pagehide', () => { flushWear(); });
