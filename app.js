@@ -187,7 +187,7 @@ function renderHome() {
     e.append(document.createTextNode(`오른쪽 위 사람 모양 버튼을 눌러 친구 아이디로 요청을 보내세요. 내 아이디는 @${me.handle} 이에요.`));
     list.append(e);
   }
-  $('pushNudge').hidden = !(('PushManager' in window) && Notification.permission === 'default' && friends.some(f => f.status === 'accepted'));
+  $('pushNudge').hidden = !(pushReady && ('PushManager' in window) && Notification.permission === 'default' && friends.some(f => f.status === 'accepted'));
 }
 
 $('addBtn').addEventListener('click', () => { const f = $('addForm'); f.hidden = !f.hidden; if (!f.hidden) $('addHandle').focus(); });
@@ -222,12 +222,14 @@ $('logout').addEventListener('click', async () => {
 });
 
 /* ---------- push notifications ---------- */
+const pushReady = !VAPID_PUBLIC_KEY.startsWith('YOUR');
 const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
 const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
 function b64(s) { const p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...b].map(c => c.charCodeAt(0))); }
 async function pushStatus() {
   const st = $('pushState'), btn = $('pushBtn');
   $('installHint').textContent = standalone ? '' : (isIOS ? '아이폰은 Safari 공유 버튼 → "홈 화면에 추가"로 설치한 뒤 거기서 열어야 알림을 받을 수 있어요.' : '브라우저 메뉴의 "홈 화면에 추가" 또는 "앱 설치"로 설치하면 앱처럼 쓸 수 있어요.');
+  if (!pushReady) { st.textContent = '알림은 아직 준비 중이에요.'; btn.hidden = true; return; }
   if (!('serviceWorker' in navigator) || !('PushManager' in window)) { st.textContent = isIOS && !standalone ? '홈 화면에 추가한 앱에서 알림을 켤 수 있어요.' : '이 브라우저는 알림을 지원하지 않아요.'; btn.hidden = true; return; }
   btn.hidden = false;
   const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
