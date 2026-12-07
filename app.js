@@ -66,7 +66,7 @@ $('handleForm').addEventListener('submit', async e => {
   const handle = $('hHandle').value.trim().toLowerCase(), display_name = $('hName').value.trim();
   const { data: { user } } = await sb.auth.getUser();
   const { data, error } = await sb.from('profiles').insert({ id: user.id, handle, display_name }).select().single();
-  if (error) { $('handleMsg').textContent = error.code === '23505' ? '이미 누가 쓰는 아이디예요.' : '아이디는 영문 소문자, 숫자, _ . 로 3~20자예요.'; return; }
+  if (error) { $('handleMsg').textContent = error.code === '23505' ? '이미 누가 쓰는 아이디예요.' : error.code === '23514' ? '아이디는 영문 소문자, 숫자, _ . 로 3~20자예요.' : `저장하지 못했어요: ${error.message || error.code}`; return; }
   me = data; people[me.id] = me; await startApp();
 });
 
