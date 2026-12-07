@@ -7,7 +7,7 @@ const T = {
   holeCam: 1.24, holePtr: .62, // 시선 주변 어두운 원의 크기
   blur: [[6, 1.9], [14, 1.5], [30, 1.15]],
   core: .35, reveal: 2.4, decay: .07, decayStill: .4, fovEat: 2.5,
-  wear: .38,      // 똑바로 볼 때 그림이 닳는 빠르기 (1초에 중심이 38%씩)
+  wear: .55,      // 똑바로 볼 때 그림이 닳는 빠르기 (1초에 중심이 55%씩)
   wearR: .14,     // 닳는 자리의 크기 (화면 짧은 변 대비)
 };
 export const DMG_W = 48; // 훼손 지도의 가로 칸 수 (세로는 그림 비율대로)
@@ -25,7 +25,7 @@ export function makeViewer(view) {
   let mode = 'ptr', gx = .5, gy = .5, pgx = .5, pgy = .5, motion = 0, present = false, eyeJolt = 0, veil = 1;
   let run = false, last = 0, raf = 0;
   // 훼손: 그림 위의 칸마다 0(온전)~1(지워짐). 줄어들지 않아요.
-  let DW = DMG_W, DH = 32, dmg = null, wear = false, onWear = null, dmgDirty = false, lastCompose = 0;
+  let plain = false, DW = DMG_W, DH = 32, dmg = null, wear = false, onWear = null, dmgDirty = false, lastCompose = 0;
 
   // 지워진 모습: 형체가 녹아 없어지고 빛이 빠진 종이
   function buildRuin() {
@@ -34,9 +34,10 @@ export function makeViewer(view) {
     sm.width = Math.max(2, Math.round(W / 60)); sm.height = Math.max(2, Math.round(H / 60));
     sc.drawImage(orig, 0, 0, sm.width, sm.height);
     rx.imageSmoothingQuality = 'high'; rx.drawImage(sm, 0, 0, W, H);
-    rx.fillStyle = 'rgba(14,10,12,.78)'; rx.fillRect(0, 0, W, H);
+    // 바랜 종이처럼 하얗게 빠져요 (어두운 화면 위에서도 지워진 자리가 보이게)
+    rx.fillStyle = 'rgba(232,220,212,.86)'; rx.fillRect(0, 0, W, H);
     let s = 7; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
-    for (let i = 0; i < (W * H) / 260; i++) { rx.fillStyle = `rgba(${r() < .5 ? '255,240,230' : '0,0,0'},${.05 + r() * .12})`; rx.fillRect(r() * W, r() * H, 1 + r() * 2, 1 + r() * 2); }
+    for (let i = 0; i < (W * H) / 260; i++) { rx.fillStyle = `rgba(${r() < .7 ? '120,100,96' : '255,255,255'},${.08 + r() * .18})`; rx.fillRect(r() * W, r() * H, 1 + r() * 2, 1 + r() * 2); }
   }
   // 원본 위에 훼손 지도만큼 지워진 모습을 덮어 지금의 그림을 만들어요
   function compose() {
@@ -101,6 +102,10 @@ export function makeViewer(view) {
   }
 
   function render(dt) {
+    if (plain) { // 보낸 사람: 가림 없이, 지금 남아 있는 모습 그대로
+      vx.setTransform(dpr, 0, 0, dpr, 0, 0); vx.fillStyle = '#000'; vx.fillRect(0, 0, SW, SH);
+      vx.drawImage(src, fit.x, fit.y, fit.w, fit.h); return;
+    }
     veil += ((present ? 0 : 1) - veil) * clamp(dt * (present ? 2.5 : 1.5));
     vx.setTransform(dpr, 0, 0, dpr, 0, 0); vx.globalCompositeOperation = 'source-over';
     vx.fillStyle = '#000'; vx.fillRect(0, 0, SW, SH); vx.drawImage(src, fit.x, fit.y, fit.w, fit.h);
@@ -213,7 +218,7 @@ export function makeViewer(view) {
       orig.width = W; orig.height = H; ox.drawImage(img, 0, 0, W, H);
       src.width = W; src.height = H;
       DW = DMG_W; DH = Math.max(8, Math.round(DMG_W * H / W)); dmc.width = DW; dmc.height = DH;
-      wear = !!opts.wear; onWear = opts.onWear || null; dmgDirty = false;
+      wear = !!opts.wear; onWear = opts.onWear || null; dmgDirty = false; plain = !!opts.plain;
       dmg = (opts.wear || opts.damage) ? new Float32Array(DW * DH) : null;
       if (dmg && opts.damage) this.setDamage(opts.damage, true);
       if (dmg) buildRuin();

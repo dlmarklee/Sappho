@@ -243,6 +243,7 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
 #gate .in{max-width:330px;text-align:center;display:flex;flex-direction:column;gap:10px}
 #gate p{color:#a8949a;font-size:15px;margin:0 0 8px}
 #gate .pill{background:transparent;color:#efe3dd;border-color:#3d3033}
+#wearMeter{position:absolute;left:50%;top:12px;transform:translateX(-50%);font-size:13px;color:#e8d6cf;background:rgba(158,42,43,.55);padding:4px 12px;border-radius:999px;pointer-events:none;white-space:nowrap}
 #s3msg{position:absolute;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom));text-align:center;color:#8a7f7b;font-size:14px;pointer-events:none;transition:opacity 1.2s;padding:0 20px}
 </style>
 <section class="sheet" id="reader" hidden aria-label="그림 편지 읽기">
@@ -255,11 +256,12 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
       <div id="gate"><div class="in"><p id="gateLead">이 그림은 똑바로 보면 보이지 않아요. 곁눈으로만 볼 수 있어요.</p><p>카메라로 눈의 방향을 읽어요. 영상은 이 기기 안에서만 쓰이고 저장하거나 보내지 않아요.</p>
         <button class="pill" id="camBtn">카메라로 보기</button><button class="pill" id="ptrBtn">손가락으로 보기</button><p id="gateMsg" style="margin:6px 0 0;font-size:13px"></p></div></div>
       <div id="s3msg"></div>
+      <div id="wearMeter" hidden></div>
     </div>
   </div>
 </section>
 
 <div id="toast" role="status"></div>
-<script type="module" src="app.js?v=2612071901"></script>
+<script type="module" src="app.js?v=2612071905"></script>
 </body>
 </html>

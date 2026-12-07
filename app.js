@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY } from './config.js?v=2612071901';
-import { makeViewer, damageLevel } from './viewer.js?v=2612071901';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY } from './config.js?v=2612071905';
+import { makeViewer, damageLevel } from './viewer.js?v=2612071905';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -145,7 +145,7 @@ function subscribe() {
       const x = p.new; if (!x || !x.message_id) return;
       damage[x.message_id] = x;
       // 내가 보낸 편지를 열어 두었다면, 상대가 닳게 한 만큼 바로 보여요
-      if (cur && cur.id === x.message_id && cur.sender === me.id && !$('stage3').hidden) viewer.setDamage(x);
+      if (cur && cur.id === x.message_id && cur.sender === me.id && !$('stage3').hidden) { viewer.setDamage(x); showMeter(Math.round(damageLevel(x) * 100)); }
       refresh();
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, async () => { await loadFriends(); refresh(); })
@@ -387,14 +387,18 @@ async function go(n) {
     $('gate').hidden = false; $('gate').style.opacity = 1; $('gateMsg').textContent = '그림을 불러오는 중…';
     try {
       curImg = await loadImage(cur.image_path);
-      viewer.start(curImg, fragile ? { damage: damage[cur.id], wear: wears, onWear: wears ? wearChanged : null } : {});
+      const watching = fragile && !receiving; // 보낸 사람은 가림 없이 지금 남은 모습을 봐요
+      viewer.start(curImg, fragile ? { damage: damage[cur.id], wear: wears, onWear: wears ? wearChanged : null, plain: watching } : {});
+      showMeter(fragile ? lv : null);
+      if (watching) $('gate').hidden = true;
       $('gateMsg').textContent = '';
     } catch (_) { $('gateMsg').textContent = '그림을 불러오지 못했어요'; }
   } else { await flushWear(); viewer.stop(); }
 }
 /* 그림의 훼손을 저장해요: 2초마다 한 번, 그리고 화면을 떠날 때 */
 let wearPending = null, wearTimer = 0, wearSaving = Promise.resolve();
-function wearChanged() { wearPending = cur; if (!wearTimer) wearTimer = setTimeout(flushWear, 2000); }
+function wearChanged(_cells, level) { wearPending = cur; showMeter(Math.round(level * 100)); if (!wearTimer) wearTimer = setTimeout(flushWear, 2000); }
+function showMeter(pct) { const w = $('wearMeter'); if (pct == null) { w.hidden = true; return; } w.hidden = false; w.textContent = pct ? `${pct}% 지워짐 · 돌아오지 않아요` : '닳는 편지 · 아직 온전해요'; }
 async function flushWear() {
   clearTimeout(wearTimer); wearTimer = 0;
   const m = wearPending; wearPending = null;
