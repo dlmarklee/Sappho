@@ -183,6 +183,10 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
 .sfoot{display:flex;justify-content:space-between;gap:8px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);max-width:640px;width:100%;margin:0 auto}
 .drop{border:1.5px dashed var(--line);border-radius:14px;min-height:160px;display:grid;place-items:center;text-align:center;color:var(--mute);padding:12px;cursor:pointer;background:var(--paper)}
 .drop img{max-width:100%;max-height:44vh;border-radius:8px;display:block}
+.step[data-s="1"]{display:flex;flex-direction:column;gap:14px}
+.stepPic{margin:0;padding:10px;border:1px solid var(--line);border-radius:14px;background:var(--paper);display:flex;flex-direction:column;align-items:center;gap:6px}
+.stepPic img{max-width:100%;max-height:36vh;border-radius:8px;display:block;object-fit:contain}
+.stepPic figcaption{font:400 24px/1.1 "Nanum Pen Script",cursive;color:var(--ink);text-align:center;overflow-wrap:anywhere}
 .drop input{display:none}
 .airow{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
 .airow label.f{flex:1 1 160px}
@@ -203,6 +207,7 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
       <label class="f">이 그림을 그리게 된 맥락<textarea id="ctx" maxlength="1200" placeholder="언제, 어디서, 어떤 마음으로 그렸는지"></textarea></label>
     </div>
     <div class="step" data-s="1" hidden>
+      <figure class="stepPic"><img id="stepPic" alt="보낼 그림"><figcaption id="stepPicTitle"></figcaption></figure>
       <label class="f">속마음 · 나만 봐요<textarea id="heart" maxlength="4000" placeholder="이 그림에 담은 진짜 마음을 걸러내지 말고 다 적어 보세요."></textarea></label>
       <p class="hint">작품 설명은 두 부분이에요. 먼저 <b>그림이 어떻게 생겼는지</b>(무엇이 어디에, 어떤 선과 색과 명암으로), 그다음 <b>그 생김새가 무엇을 뜻하는지</b>. 속마음은 받는 사람에게 보내지 않고 저장하지도 않아요. Claude가 뜻을 풀 때 열쇠로만 써요.</p>
       <div class="airow">
@@ -262,6 +267,6 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
 </section>
 
 <div id="toast" role="status"></div>
-<script type="module" src="app.js?v=2612071910"></script>
+<script type="module" src="app.js?v=2612071933"></script>
 </body>
 </html>

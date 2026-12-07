@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY } from './config.js?v=2612071910';
-import { makeViewer, damageLevel } from './viewer.js?v=2612071910';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY } from './config.js?v=2612071933';
+import { makeViewer, damageLevel } from './viewer.js?v=2612071933';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -439,6 +439,7 @@ function cstep(n) {
   document.querySelectorAll('#compose .step').forEach(s => { s.hidden = +s.dataset.s !== n; });
   [...$('cTabs').children].forEach((s, i) => s.classList.toggle('on', i === n));
   $('cBack').style.visibility = n ? 'visible' : 'hidden'; $('cNext').textContent = n === 2 ? '보내기' : '다음';
+  if (n === 1 && pic) { $('stepPic').src = pic.url; $('stepPicTitle').textContent = $('title').value.trim(); }
   if (n === 2 && pic) { const im = new Image(); im.onload = () => prev.start(im); im.src = pic.url; } else prev.stop();
 }
 $('cBack').addEventListener('click', () => cstep(Math.max(0, cs - 1)));
