@@ -191,7 +191,7 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
 .prevbox canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
 </style>
 <section class="sheet" id="compose" hidden aria-label="그림 편지 쓰기">
-  <div class="shead"><button class="ghost" id="cClose">닫기</button><h2>그림 편지</h2><div class="tabs" id="cTabs"><span>맥락</span><span>말</span><span>그림</span></div></div>
+  <div class="shead"><button class="ghost" id="cClose">닫기</button><h2>그림 편지</h2><div class="tabs" id="cTabs"><span>맥락</span><span>설명</span><span>그림</span></div></div>
   <div class="sbody">
     <div class="step" data-s="0">
       <label class="drop"><input type="file" id="file" accept="image/*"><span id="dropTxt">그림이나 사진을 고르세요<br><small>받는 사람은 이걸 마지막에, 곁눈으로만 봐요</small></span></label>
@@ -200,12 +200,12 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
     </div>
     <div class="step" data-s="1" hidden>
       <label class="f">속마음 · 나만 봐요<textarea id="heart" maxlength="4000" placeholder="이 그림에 담은 진짜 마음을 걸러내지 말고 다 적어 보세요."></textarea></label>
-      <p class="hint">속마음은 받는 사람에게 보내지 않고 저장하지도 않아요. Claude가 그림을 해석하는 글을 쓸 때만 읽어요. 내 의도는 비치되, 완곡하게 옮겨져요.</p>
+      <p class="hint">작품 설명은 두 부분이에요. 먼저 <b>그림이 어떻게 생겼는지</b>(무엇이 어디에, 어떤 선과 색과 명암으로), 그다음 <b>그 생김새가 무엇을 뜻하는지</b>. 속마음은 받는 사람에게 보내지 않고 저장하지도 않아요. Claude가 뜻을 풀 때 열쇠로만 써요.</p>
       <div class="airow">
-        <label class="f">어조<select id="tone"><option value="plain">담담한 해석</option><option value="poem">짧은 시처럼</option><option value="letter">편지처럼</option><option value="story">짧은 이야기처럼</option></select></label>
+        <label class="f">어조<select id="tone"><option value="plain">담담한 해설</option><option value="poem">짧은 시처럼</option><option value="letter">편지처럼</option><option value="story">짧은 이야기처럼</option></select></label>
         <button class="pill" id="aiBtn" type="button">Claude와 초안 쓰기</button>
       </div>
-      <label class="f">받는 사람이 읽을 말<textarea id="words" maxlength="3000" placeholder="초안을 받아서 고쳐 쓰거나, 직접 쓰세요"></textarea></label>
+      <label class="f">작품 설명 · 받는 사람이 그림보다 먼저 읽어요<textarea id="words" maxlength="3000" placeholder="그림이 어떻게 생겼는지, 그리고 그게 무엇을 뜻하는지. 초안을 받아 고쳐 쓰거나 직접 쓰세요."></textarea></label>
       <p class="hint" id="aiNote"></p>
     </div>
     <div class="step" data-s="2" hidden>
@@ -241,9 +241,9 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
 #s3msg{position:absolute;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom));text-align:center;color:#8a7f7b;font-size:14px;pointer-events:none;transition:opacity 1.2s;padding:0 20px}
 </style>
 <section class="sheet" id="reader" hidden aria-label="그림 편지 읽기">
-  <div class="shead"><button class="ghost" id="rClose">닫기</button><div class="tabs" id="rTabs"><span>맥락</span><span>말</span><span>그림</span></div><span style="width:44px"></span></div>
+  <div class="shead"><button class="ghost" id="rClose">닫기</button><div class="tabs" id="rTabs"><span>맥락</span><span>설명</span><span>그림</span></div><span style="width:44px"></span></div>
   <div class="rbody">
-    <div class="rpage" id="r0"><div class="in"><h2 class="rtitle" id="rTitle"></h2><div class="rctx" id="rCtx"></div></div><button class="pill rnext" data-go="1">말로 들어 보기</button></div>
+    <div class="rpage" id="r0"><div class="in"><h2 class="rtitle" id="rTitle"></h2><div class="rctx" id="rCtx"></div></div><button class="pill rnext" data-go="1">작품 설명 읽기</button></div>
     <div class="rpage" id="r1" hidden><div class="in"><div class="rwords" id="rWords"></div></div><button class="pill rnext" data-go="2">그림 보기 · 곁눈으로만</button></div>
     <div id="stage3" hidden>
       <canvas id="rView" aria-label="곁눈으로만 보이는 그림"></canvas>
@@ -255,6 +255,6 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
 </section>
 
 <div id="toast" role="status"></div>
-<script type="module" src="app.js?v=2612071640"></script>
+<script type="module" src="app.js?v=2612071851"></script>
 </body>
 </html>

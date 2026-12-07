@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY } from './config.js?v=2612071640';
-import { makeViewer } from './viewer.js?v=2612071640';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY } from './config.js?v=2612071851';
+import { makeViewer } from './viewer.js?v=2612071851';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -13,7 +13,7 @@ const dayLabel = t => { const d = new Date(t), n = new Date(); if (d.toDateStrin
 const shortWhen = t => { const d = new Date(t); return d.toDateString() === new Date().toDateString() ? hm(t) : `${d.getMonth() + 1}.${d.getDate()}`; };
 const HUES = ['#9e2a2b', '#4a2e3a', '#7a4b5c', '#5b4a6b', '#8a5a44', '#3f5a5a'];
 const hue = id => HUES[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % HUES.length];
-const STAGE = ['아직 열지 않았어요', '맥락까지 읽었어요', '말까지 읽었어요', '그림까지 봤어요'];
+const STAGE = ['아직 열지 않았어요', '맥락까지 읽었어요', '작품 설명까지 읽었어요', '그림까지 봤어요'];
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 
@@ -312,7 +312,7 @@ function renderChat(jump) {
       const b = el('button', 'env'); b.setAttribute('aria-label', `그림 편지 열기: ${m.title || '제목 없음'}`);
       b.append(el('div', 'flap'), el('div', 'sl', 'S'));
       const body = el('div', 'body'); body.append(el('p', 't', m.title || '제목 없음'));
-      const st = el('div', 'steps'); ['맥락', '말', '그림'].forEach((n, i) => st.append(el('span', i < theirStage ? 'on' : '', n)));
+      const st = el('div', 'steps'); ['맥락', '설명', '그림'].forEach((n, i) => st.append(el('span', i < theirStage ? 'on' : '', n)));
       body.append(st); b.append(body); b.addEventListener('click', () => openLetter(m)); row.append(b);
     } else row.append(el('div', 'bub', m.body || ''));
     const meta = el('div', 'meta'); meta.append(el('span', null, hm(m.created_at)));
@@ -400,7 +400,7 @@ function cstep(n) {
 $('cBack').addEventListener('click', () => cstep(Math.max(0, cs - 1)));
 $('cNext').addEventListener('click', async () => {
   if (cs === 0) { if (!pic) return toast('그림을 먼저 골라 주세요'); if (!$('title').value.trim()) return toast('제목을 적어 주세요'); return cstep(1); }
-  if (cs === 1) { if (!$('words').value.trim()) return toast('받는 사람이 읽을 말을 적어 주세요'); return cstep(2); }
+  if (cs === 1) { if (!$('words').value.trim()) return toast('작품 설명을 적어 주세요'); return cstep(2); }
   const btn = $('cNext'); btn.disabled = true; btn.textContent = '보내는 중…';
   try {
     const path = `${me.id}/${openId}/${crypto.randomUUID()}.jpg`;
