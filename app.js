@@ -29,25 +29,36 @@ let reads = {};         // message_id -> { user_id: stage }
 let openId = null;      // friend whose chat is open
 let channel = null;
 
-/* ---------- auth ---------- */
-let loginEmail = '';
+/* ---------- auth: email + password, no emails sent ---------- */
+let signup = false;
+$('modeBtn').addEventListener('click', () => {
+  signup = !signup;
+  $('loginBtn').textContent = signup ? '가입하기' : '로그인';
+  $('modeBtn').textContent = signup ? '이미 가입했어요 · 로그인' : '처음이에요 · 가입하기';
+  $('pw').autocomplete = signup ? 'new-password' : 'current-password';
+  $('loginMsg').textContent = '';
+});
 $('loginForm').addEventListener('submit', async e => {
   e.preventDefault();
-  const btn = $('loginBtn'), msg = $('loginMsg');
-  btn.disabled = true;
+  const btn = $('loginBtn'), msg = $('loginMsg'), email = $('email').value.trim(), password = $('pw').value;
+  btn.disabled = true; msg.textContent = '';
   try {
-    if ($('codeWrap').hidden) {
-      loginEmail = $('email').value.trim();
-      const { error } = await sb.auth.signInWithOtp({ email: loginEmail, options: { emailRedirectTo: location.origin + location.pathname } });
+    if (signup) {
+      const { data, error } = await sb.auth.signUp({ email, password });
       if (error) throw error;
-      $('codeWrap').hidden = false; $('code').focus(); btn.textContent = '로그인';
-      msg.textContent = '메일을 보냈어요. 메일 속 숫자를 넣거나, 메일의 링크를 눌러도 돼요.';
+      if (!data.session) msg.textContent = '가입은 됐지만 바로 로그인되지 않았어요. Supabase에서 "Confirm email"을 꺼 주세요 (README 2단계).';
     } else {
-      const { error } = await sb.auth.verifyOtp({ email: loginEmail, token: $('code').value.trim(), type: 'email' });
+      const { error } = await sb.auth.signInWithPassword({ email, password });
       if (error) throw error;
     }
-  } catch (err) { msg.textContent = err.message?.includes('rate') ? '잠시 뒤에 다시 시도해 주세요.' : '잘 되지 않았어요. 이메일이나 숫자를 확인해 주세요.'; }
-  finally { btn.disabled = false; }
+  } catch (err) {
+    const m = String(err.message || '');
+    msg.textContent = m.includes('already registered') ? '이미 가입한 이메일이에요. 로그인으로 들어와 주세요.'
+      : m.includes('Invalid login') ? '이메일이나 비밀번호가 맞지 않아요.'
+      : m.includes('Email not confirmed') ? '이메일 확인이 켜져 있어요. Supabase에서 "Confirm email"을 꺼 주세요.'
+      : m.includes('Password') ? '비밀번호는 6자 이상이어야 해요.'
+      : '잘 되지 않았어요. 잠시 뒤 다시 해 주세요.';
+  } finally { btn.disabled = false; }
 });
 
 $('handleForm').addEventListener('submit', async e => {

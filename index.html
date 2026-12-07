@@ -65,9 +65,10 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
   <form class="card" id="loginForm">
     <div class="seal">S</div><h1 class="brand">Sappho</h1><p class="sub">말하지 않으면 아파요</p>
     <label class="f">이메일<input type="email" id="email" autocomplete="email" required placeholder="you@example.com"></label>
-    <div id="codeWrap" hidden><label class="f">메일로 받은 6자리 숫자<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456"></label></div>
-    <button class="pill go" id="loginBtn">로그인 코드 받기</button>
-    <p class="hint" id="loginMsg">처음이면 자동으로 가입돼요.</p>
+    <label class="f">비밀번호 (6자 이상)<input type="password" id="pw" autocomplete="current-password" minlength="6" required></label>
+    <button class="pill go" id="loginBtn">로그인</button>
+    <button class="ghost" type="button" id="modeBtn">처음이에요 · 가입하기</button>
+    <p class="hint" id="loginMsg"></p>
   </form>
 </section>
 <section class="center" id="vHandle" hidden>
