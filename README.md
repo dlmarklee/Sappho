@@ -6,9 +6,9 @@ Sappho는 두 사람이 말과 그림을 주고받는 메신저예요. 그림 �
 
 1. **맥락**: 제목, 그리고 그림을 그리게 된 이야기
 2. **작품 설명**: 그림이 어떻게 생겼는지, 그리고 그 생김새가 무엇을 뜻하는지. 보내는 사람이 속마음을 털어놓으면, Claude가 그 속마음을 해석의 열쇠로 삼아 완곡한 초안을 써 줘요. 속마음 원문은 받는 사람에게 가지 않고 어디에도 저장되지 않아요.
-3. **그림**: 똑바로 보면 보이지 않고 곁눈으로만 보여요. 카메라로 눈의 방향을 읽거나, 손가락이 시선을 대신해요.
+3. **그림**: 똑바로 보면 보이지 않고 곁눈으로만 보여요. 카메라로 눈의 방향을 읽거나, 손가락이 시선을 대신해요. 보내는 사람이 **닳는 편지**로 보내면, 받는 사람이 똑바로 보려 할수록 그 자리부터 그림이 지워지고 다시 돌아오지 않아요.
 
-카카오톡처럼 아이디로 친구를 추가하고, 새 편지가 오면 폰에 알림이 와요. 상대가 편지를 몇 단계까지 열었는지도 보여요.
+카카오톡처럼 아이디로 친구를 추가하고, 새 편지가 오면 폰에 알림이 와요. 상대가 편지를 몇 단계까지 열었는지도 보여요. 친구가 없어도 **나와의 채팅**에서 나에게 말과 그림 편지를 남길 수 있어요.
 
 ---
 
@@ -31,8 +31,11 @@ Sappho는 두 사람이 말과 그림을 주고받는 메신저예요. 그림 �
 1. [supabase.com](https://supabase.com)에서 가입하고 **New project**를 만들어요. 지역은 `Northeast Asia (Seoul)`이 가까워요.
 2. 왼쪽 **SQL Editor**를 열고 `supabase/migrations/0001_init.sql` 내용 전체를 붙여 넣은 뒤 **Run**을 눌러요.
    테이블, 보안 규칙, 그림 저장소(`letters`), 실시간 설정이 한 번에 만들어져요.
-3. 이어서 `supabase/migrations/0002_grants.sql`, `0003_damage.sql`도 같은 방법으로 차례로 실행해요. 0003은 '닳는 편지'(보려 할수록 원본이 지워지는 옵션)를 위한 거예요.
-4. 0002는 앱이 표를 쓸 수 있게 허락하는 단계예요. 빼먹으면 `permission denied for table` 오류가 나요.
+3. 이어서 `supabase/migrations` 폴더의 나머지 파일도 번호 순서대로 같은 방법으로 실행해요.
+   - `0002_grants.sql`: 앱이 표를 쓸 수 있게 허락해요. 빼먹으면 `permission denied for table` 오류가 나요.
+   - `0003_damage.sql`: '닳는 편지'(보려 할수록 원본이 지워지는 옵션)를 위한 거예요.
+   - `0004_self_chat.sql`: 나와의 채팅에서 나에게 보낼 수 있게 해요. 빼먹으면 나에게 보낼 때 `new row violates row-level security policy for table "messages"` 오류가 나요.
+4. `drop`이 들어 있는 파일을 실행하면 "destructive operations" 경고가 떠요. 지우는 건 데이터가 아니라 규칙이고 바로 다시 만들어지니 그대로 실행해도 돼요.
 
 ### 2. 로그인 설정
 Sappho는 이메일과 비밀번호로 가입해요. 메일을 보내지 않으니 메일 설정이 필요 없어요.
@@ -59,21 +62,27 @@ supabase secrets set \
   VAPID_PUBLIC_KEY=<3단계 Public Key> \
   VAPID_PRIVATE_KEY=<3단계 Private Key> \
   VAPID_SUBJECT=mailto:<내 이메일> \
-  ANTHROPIC_API_KEY=<console.anthropic.com에서 만든 키> \
-  DRAFT_ALLOWED_EMAILS=<내 이메일>,<상대 이메일>
+  ANTHROPIC_API_KEY=<console.anthropic.com에서 만든 키>
 
-supabase functions deploy notify
-supabase functions deploy draft
+supabase functions deploy notify --no-verify-jwt
+supabase functions deploy draft --no-verify-jwt
 ```
-- `DRAFT_ALLOWED_EMAILS`에 적은 사람만 AI 초안을 쓸 수 있어요. 내 API 키를 모르는 사람이 쓰지 못하게 막는 장치예요. 비워 두면 가입한 누구나 쓸 수 있으니 꼭 채워 두세요.
-- AI 모델은 기본으로 `claude-sonnet-5-5`를 써요. 바꾸려면 `ANTHROPIC_MODEL` 비밀값을 추가해요.
 - CLI가 어렵다면 대시보드 **Edge Functions → Deploy a new function → Via Editor**에서 `notify`, `draft` 이름으로 각 `index.ts`를 붙여 넣고, **Edge Functions → Secrets**에 위 값들을 넣어도 돼요.
+- **두 함수 모두 'Verify JWT with legacy secret'을 꺼 주세요.** 새 방식 키(`sb_publishable_…`)를 쓰는 프로젝트에서는 이게 켜져 있으면 로그인한 사람의 요청도 401로 막혀요. 두 함수 모두 안에서 로그인한 사람인지 직접 확인하니까 꺼도 안전해요.
+- 함수 코드를 고친 뒤에는 Supabase에 **다시 올려야** 반영돼요. GitHub에 올리는 것만으로는 바뀌지 않아요.
+
+**AI 초안 (`draft`)에 대해**
+- **누가 쓸 수 있나**: 기본으로는 가입한 누구나 쓸 수 있고, 요금은 내 API 키로 나가요. 정해진 사람만 쓰게 하려면 `DRAFT_ALLOWED_EMAILS` 비밀값에 이메일을 쉼표로 이어 적어요(예: `me@a.com,you@b.com`). 함수를 다시 올릴 필요 없이 바로 적용돼요.
+- **요금 안전장치**: console.anthropic.com의 Billing에서 **자동 충전(auto-reload)을 꺼 두면** 충전한 금액이 곧 상한이에요. Settings → Limits에서 한 달 사용 한도도 걸 수 있어요.
+- **크레딧이 떨어지면**: 앱에 "토큰이 다 떨어졌어요" 안내가 떠요. 충전하면 다시 쓸 수 있어요.
+- **API 키 만료**: 키를 만들 때 만료일이 정해질 수 있어요. 만료되면 새 키를 만들어 `ANTHROPIC_API_KEY` 값만 바꾸면 돼요.
+- **모델과 길이**: 기본으로 `claude-sonnet-5-5`를 써요. 바꾸려면 `ANTHROPIC_MODEL` 비밀값을 추가해요. 초안 길이는 `draft/index.ts` 맨 위의 `MAX_TOKENS`(기본 2000)로 정하고, Claude에게도 이 한도를 알려 줘서 그 안에서 글을 끝맺게 해요.
 
 ### 5. `config.js` 채우기
-**Project Settings → API**(또는 Data API)에서 Project URL과 `anon` `public` 키를 복사해서:
+**Project Settings → API Keys**에서 **Publishable key**(`sb_publishable_…`)를, **Data API**에서 Project URL을 복사해서 넣어요. 예전 프로젝트라면 `anon` `public` 키를 써도 돼요.
 ```js
 export const SUPABASE_URL = 'https://xxxx.supabase.co';
-export const SUPABASE_ANON_KEY = 'eyJ...';
+export const SUPABASE_ANON_KEY = 'sb_publishable_...';
 export const VAPID_PUBLIC_KEY = 'BP...';
 ```
 
@@ -90,11 +99,23 @@ export const VAPID_PUBLIC_KEY = 'BP...';
 ## 쓰는 법
 1. 이메일과 비밀번호로 가입하면 내 아이디(예: `@sappho_01`)를 정해요.
 2. 오른쪽 위 사람 모양 버튼으로 상대 아이디를 넣어 친구 요청을 보내요. 상대가 받아 주면 대화방이 열려요.
-3. 대화방 왼쪽 아래 봉투 버튼으로 그림 편지를 써요. 맥락 → 속마음과 말 → 미리보기 순서예요.
-4. 받은 사람은 봉투를 눌러 맥락, 말, 그림 순으로 열어요. 보낸 사람은 상대가 어디까지 열었는지 볼 수 있어요.
+3. 대화방 왼쪽 아래 봉투 버튼으로 그림 편지를 써요. **맥락**(그림, 제목, 그리게 된 이야기) → **설명**(속마음을 적고 Claude와 초안 쓰기, 작품 설명 고쳐 쓰기) → **그림**(받는 사람이 볼 화면 미리보기, 닳는 편지 선택) 순서예요.
+4. 받은 사람은 봉투를 눌러 맥락, 설명, 그림 순으로 열어요. 보낸 사람은 상대가 어디까지 열었는지 볼 수 있어요.
+5. 홈 화면 대화 맨 위의 **나와의 채팅**에서는 친구 없이 나에게 남길 수 있어요. 읽음 표시와 알림은 없어요. 나에게 닳는 편지를 보내면 내가 볼수록 내 그림이 지워져요.
 
 ## 알아 둘 것
 - 친구 요청은 상대가 받아 줘야 이어져요. 모르는 사람은 아이디를 알아도 메시지를 보낼 수 없어요.
 - 그림은 비공개 저장소에 두 사람만 열 수 있게 저장돼요. 대화방의 **지우기**를 누르면 그림 파일도 함께 지워져요.
 - 카메라 영상은 기기 안에서만 눈의 방향을 읽는 데 쓰이고 어디로도 보내지 않아요.
 - AI 초안을 쓸 때마다 Anthropic API 요금이 내 계정에 청구돼요. 편지 한 통에 보통 몇 원에서 몇십 원 수준이에요.
+- AI 초안을 쓸 때 보낸 그림과 속마음은 Anthropic API로 전달돼 초안을 쓰는 데만 쓰이고, Sappho는 속마음을 어디에도 저장하지 않아요.
+
+## 문제가 생기면
+| 증상 | 확인할 것 |
+|---|---|
+| `permission denied for table` | `0002_grants.sql`을 실행했는지 |
+| 나에게 보낼 때 `row-level security policy for table "messages"` | `0004_self_chat.sql`을 실행했는지 |
+| "초안을 받지 못했어요" | `draft` 함수를 올렸는지, Verify JWT를 껐는지, Secrets에 `ANTHROPIC_API_KEY`가 있는지. 자세한 이유는 **Edge Functions → draft → Logs**에 있어요 |
+| "이 계정은 AI 초안을 쓸 수 없게 되어 있어요" | `DRAFT_ALLOWED_EMAILS`에 가입한 이메일이 정확히 들어 있는지 |
+| 알림이 안 와요 | `notify` 함수의 Verify JWT, 그 기기에서 **내 정보 → 알림 켜기**를 했는지, 폰 설정의 알림 허용 |
+| GitHub에 올렸는데 앱이 그대로예요 | 1~2분 뒤 앱을 완전히 껐다 켜기. 그래도 그대로면 `index.html`과 `app.js`의 `?v=` 숫자를 올려요 |
