@@ -20,6 +20,9 @@ function serviceKey(): string {
   } catch (_) { return ""; }
 }
 
+// Claude가 한 번에 쓸 수 있는 최대 길이. 프롬프트에도 같은 값을 알려 줘서 그 안에서 글을 끝맺게 해요.
+const MAX_TOKENS = 2000;
+
 const TONES: Record<string, string> = {
   plain: "미술관 작품 해설처럼 담담하고 정확하게.",
   poem: "해설의 내용은 같되, 짧은 행으로 끊어 시처럼.",
@@ -53,6 +56,7 @@ ${image ? "그림은 첨부했어요." : "그림은 볼 수 없으니 제목과 
 두 부분 사이에 빈 줄 하나를 두고, 소제목은 붙이지 마세요.
 
 말투: ${TONES[tone] ?? TONES.plain}
+분량: 답할 수 있는 길이가 ${MAX_TOKENS}토큰(한국어로 공백 포함 1200자 안팎)으로 정해져 있고, 넘으면 글이 중간에 잘려요. 이 안에서 두 부분을 끝까지 완성하세요. 인사말, 머리말, 맺음말 같은 군더더기는 빼고, 남는 분량은 그림의 생김새를 정확히 그려 보이는 일과 그 생김새가 품은 뜻을 읽어 내는 일에만 쓰세요.
 조건: 한국어, 모두 합쳐 8~14줄, 한 줄에 한 문장이나 한 행. 속마음의 문장을 그대로 옮기거나 고백처럼 털어놓지 말고 완곡하게 비추기만 할 것. 실명, 구체적 사건, 다른 사람에 대한 비난은 쓰지 말 것. 받는 사람을 탓하거나 몰아세우지 말 것. 뜻을 단정하지 말고 받는 사람이 짐작할 여백을 남길 것. 제목을 반복하지 말 것. 설명만 출력.`;
 
     const content: unknown[] = [];
@@ -70,7 +74,7 @@ ${image ? "그림은 첨부했어요." : "그림은 볼 수 없으니 제목과 
       },
       body: JSON.stringify({
         model: Deno.env.get("ANTHROPIC_MODEL") ?? "claude-sonnet-5-5",
-        max_tokens: 2000,
+        max_tokens: MAX_TOKENS,
         messages: [{ role: "user", content }],
       }),
     });
