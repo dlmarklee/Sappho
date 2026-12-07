@@ -70,7 +70,7 @@ ${image ? "그림은 첨부했어요." : "그림은 볼 수 없으니 제목과 
       },
       body: JSON.stringify({
         model: Deno.env.get("ANTHROPIC_MODEL") ?? "claude-sonnet-5-5",
-        max_tokens: 900,
+        max_tokens: 2000,
         messages: [{ role: "user", content }],
       }),
     });
