@@ -1,0 +1,422 @@
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY } from './config.js';
+import { makeViewer } from './viewer.js';
+
+const $ = id => document.getElementById(id);
+const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
+let toastT;
+const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3200); };
+const VIEWS = ['vSetup', 'vLogin', 'vHandle', 'vHome', 'vMe', 'vChat'];
+const show = v => VIEWS.forEach(x => { $(x).hidden = x !== v; });
+const hm = t => new Date(t).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
+const dayLabel = t => { const d = new Date(t), n = new Date(); if (d.toDateString() === n.toDateString()) return '오늘'; const y = new Date(n); y.setDate(n.getDate() - 1); if (d.toDateString() === y.toDateString()) return '어제'; return d.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' }); };
+const shortWhen = t => { const d = new Date(t); return d.toDateString() === new Date().toDateString() ? hm(t) : `${d.getMonth() + 1}.${d.getDate()}`; };
+const HUES = ['#9e2a2b', '#4a2e3a', '#7a4b5c', '#5b4a6b', '#8a5a44', '#3f5a5a'];
+const hue = id => HUES[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % HUES.length];
+const STAGE = ['아직 열지 않았어요', '맥락까지 읽었어요', '말까지 읽었어요', '그림까지 봤어요'];
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
+
+if (!SUPABASE_URL.startsWith('https://') || SUPABASE_URL.includes('YOUR-PROJECT')) { show('vSetup'); throw new Error('config.js not filled'); }
+const sb = createClient(SUPABASE_URL, SUPABASE_ANON_KEY, { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true } });
+
+/* ---------- state ---------- */
+let me = null;          // my profile
+let people = {};        // id -> profile
+let friends = [];       // {other, status, mine(boolean: I requested)}
+let msgs = [];          // all messages I'm part of
+let reads = {};         // message_id -> { user_id: stage }
+let openId = null;      // friend whose chat is open
+let channel = null;
+
+/* ---------- auth ---------- */
+let loginEmail = '';
+$('loginForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const btn = $('loginBtn'), msg = $('loginMsg');
+  btn.disabled = true;
+  try {
+    if ($('codeWrap').hidden) {
+      loginEmail = $('email').value.trim();
+      const { error } = await sb.auth.signInWithOtp({ email: loginEmail, options: { emailRedirectTo: location.origin + location.pathname } });
+      if (error) throw error;
+      $('codeWrap').hidden = false; $('code').focus(); btn.textContent = '로그인';
+      msg.textContent = '메일을 보냈어요. 메일 속 숫자를 넣거나, 메일의 링크를 눌러도 돼요.';
+    } else {
+      const { error } = await sb.auth.verifyOtp({ email: loginEmail, token: $('code').value.trim(), type: 'email' });
+      if (error) throw error;
+    }
+  } catch (err) { msg.textContent = err.message?.includes('rate') ? '잠시 뒤에 다시 시도해 주세요.' : '잘 되지 않았어요. 이메일이나 숫자를 확인해 주세요.'; }
+  finally { btn.disabled = false; }
+});
+
+$('handleForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const handle = $('hHandle').value.trim().toLowerCase(), display_name = $('hName').value.trim();
+  const { data: { user } } = await sb.auth.getUser();
+  const { data, error } = await sb.from('profiles').insert({ id: user.id, handle, display_name }).select().single();
+  if (error) { $('handleMsg').textContent = error.code === '23505' ? '이미 누가 쓰는 아이디예요.' : '아이디는 영문 소문자, 숫자, _ . 로 3~20자예요.'; return; }
+  me = data; people[me.id] = me; await startApp();
+});
+
+let booted = false;
+sb.auth.onAuthStateChange((event, session) => {
+  if (event === 'SIGNED_OUT') { location.hash = ''; location.reload(); return; }
+  if (session && !booted) { booted = true; setTimeout(() => afterLogin(session.user), 0); }
+});
+(async () => {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) show('vLogin');
+  else if (!booted) { booted = true; afterLogin(session.user); }
+})();
+
+async function afterLogin(user) {
+  const { data } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
+  if (!data) { show('vHandle'); return; }
+  me = data; people[me.id] = me; await startApp();
+}
+
+/* ---------- loading ---------- */
+async function startApp() {
+  await Promise.all([loadFriends(), loadMessages()]);
+  subscribe(); route(); pushStatus();
+  addEventListener('hashchange', route);
+}
+async function loadFriends() {
+  const { data } = await sb.from('friendships').select('*');
+  friends = (data || []).map(f => ({ other: f.requester === me.id ? f.addressee : f.requester, status: f.status, mine: f.requester === me.id, created_at: f.created_at }));
+  const need = friends.map(f => f.other).filter(id => !people[id]);
+  if (need.length) { const { data: ps } = await sb.from('profiles').select('*').in('id', need); (ps || []).forEach(p => { people[p.id] = p; }); }
+}
+async function loadMessages() {
+  const { data } = await sb.from('messages').select('*').order('created_at', { ascending: false }).limit(1000);
+  msgs = (data || []).reverse();
+  const ids = msgs.map(m => m.id);
+  reads = {};
+  for (let i = 0; i < ids.length; i += 200) {
+    const { data: r } = await sb.from('message_reads').select('*').in('message_id', ids.slice(i, i + 200));
+    (r || []).forEach(x => { (reads[x.message_id] = reads[x.message_id] || {})[x.user_id] = x.stage; });
+  }
+}
+function subscribe() {
+  if (channel) sb.removeChannel(channel);
+  channel = sb.channel('sappho')
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, p => {
+      if (p.eventType === 'INSERT' && !msgs.some(m => m.id === p.new.id)) msgs.push(p.new);
+      if (p.eventType === 'DELETE') msgs = msgs.filter(m => m.id !== p.old.id);
+      if (p.eventType === 'INSERT' && openId && p.new.sender === openId && document.visibilityState === 'visible') markTextsRead(openId);
+      refresh();
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reads' }, p => {
+      const x = p.new; if (x && x.message_id) { (reads[x.message_id] = reads[x.message_id] || {})[x.user_id] = x.stage; refresh(); }
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, async () => { await loadFriends(); refresh(); })
+    .subscribe();
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { loadMessages().then(refresh); loadFriends().then(refresh); } });
+}
+function refresh() { if (!$('vHome').hidden) renderHome(); if (!$('vChat').hidden) renderChat(); }
+
+/* ---------- routes ---------- */
+function route() {
+  const h = location.hash.slice(1);
+  if (h.startsWith('chat-')) { openChat(h.slice(5)); return; }
+  if (h === 'me') { openMe(); return; }
+  openId = null; show('vHome'); renderHome();
+}
+
+/* ---------- home: friends + conversations ---------- */
+const unreadFrom = id => msgs.filter(m => m.sender === id && m.recipient === me.id && !(reads[m.id] && reads[m.id][me.id])).length;
+const lastWith = id => { for (let i = msgs.length - 1; i >= 0; i--) { const m = msgs[i]; if ((m.sender === id && m.recipient === me.id) || (m.recipient === id && m.sender === me.id)) return m; } return null; };
+function avatar(p) { const a = el('div', 'av', (p?.display_name || '?').slice(0, 1)); a.style.background = hue(p?.id || '?'); return a; }
+
+function renderHome() {
+  const list = $('list'); list.textContent = '';
+  const incoming = friends.filter(f => f.status === 'pending' && !f.mine);
+  const outgoing = friends.filter(f => f.status === 'pending' && f.mine);
+  const accepted = friends.filter(f => f.status === 'accepted')
+    .map(f => ({ ...f, last: lastWith(f.other) }))
+    .sort((a, b) => new Date(b.last?.created_at || b.created_at) - new Date(a.last?.created_at || a.created_at));
+
+  if (incoming.length) {
+    list.append(el('div', 'sec', '받은 친구 요청'));
+    incoming.forEach(f => {
+      const p = people[f.other], it = el('div', 'item'), t = el('div', 'txt');
+      const nm = el('div', 'nm', p?.display_name || '알 수 없음'); nm.append(el('small', null, '@' + (p?.handle || ''))); t.append(nm);
+      const acts = el('div', 'acts'), ok = el('button', 'pill go', '받기'), no = el('button', 'pill', '거절');
+      ok.addEventListener('click', async () => { const { error } = await sb.from('friendships').update({ status: 'accepted' }).eq('requester', f.other).eq('addressee', me.id); if (error) toast('받지 못했어요'); await loadFriends(); renderHome(); });
+      no.addEventListener('click', async () => { await sb.from('friendships').delete().eq('requester', f.other).eq('addressee', me.id); await loadFriends(); renderHome(); });
+      acts.append(ok, no); it.append(avatar(p), t, acts); list.append(it);
+    });
+  }
+  if (accepted.length) {
+    list.append(el('div', 'sec', '대화'));
+    accepted.forEach(f => {
+      const p = people[f.other], b = el('button', 'item'), t = el('div', 'txt');
+      const nm = el('div', 'nm', p?.display_name || '알 수 없음'); nm.append(el('small', null, '@' + (p?.handle || ''))); t.append(nm);
+      const l = f.last;
+      t.append(el('div', 'pv', l ? (l.kind === 'art' ? `그림 편지 · ${l.title || ''}` : l.body) : '아직 나눈 말이 없어요'));
+      const rt = el('div', 'rt'); if (l) rt.append(el('span', null, shortWhen(l.created_at)));
+      const u = unreadFrom(f.other); if (u) rt.append(el('span', 'badge', String(u)));
+      b.append(avatar(p), t, rt); b.addEventListener('click', () => { location.hash = 'chat-' + f.other; });
+      list.append(b);
+    });
+  }
+  if (outgoing.length) {
+    list.append(el('div', 'sec', '보낸 친구 요청'));
+    outgoing.forEach(f => {
+      const p = people[f.other], it = el('div', 'item'), t = el('div', 'txt');
+      const nm = el('div', 'nm', p?.display_name || '알 수 없음'); nm.append(el('small', null, '@' + (p?.handle || ''))); t.append(nm, el('div', 'pv', '상대가 받아 주길 기다리는 중'));
+      const c = el('button', 'pill', '취소'); c.style.minHeight = '36px';
+      c.addEventListener('click', async () => { await sb.from('friendships').delete().eq('requester', me.id).eq('addressee', f.other); await loadFriends(); renderHome(); });
+      it.append(avatar(p), t, c); list.append(it);
+    });
+  }
+  if (!friends.length) {
+    const e = el('div', 'empty'); e.append(el('b', null, '아직 친구가 없어요'));
+    e.append(document.createTextNode(`오른쪽 위 사람 모양 버튼을 눌러 친구 아이디로 요청을 보내세요. 내 아이디는 @${me.handle} 이에요.`));
+    list.append(e);
+  }
+  $('pushNudge').hidden = !(('PushManager' in window) && Notification.permission === 'default' && friends.some(f => f.status === 'accepted'));
+}
+
+$('addBtn').addEventListener('click', () => { const f = $('addForm'); f.hidden = !f.hidden; if (!f.hidden) $('addHandle').focus(); });
+$('addForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const h = $('addHandle').value.trim().replace(/^@/, '').toLowerCase(); if (!h) return;
+  if (h === me.handle) return toast('내 아이디예요');
+  const { data: p } = await sb.from('profiles').select('*').eq('handle', h).maybeSingle();
+  if (!p) return toast('그런 아이디가 없어요');
+  people[p.id] = p;
+  const ex = friends.find(f => f.other === p.id);
+  if (ex?.status === 'accepted') { location.hash = 'chat-' + p.id; return; }
+  if (ex && !ex.mine) { await sb.from('friendships').update({ status: 'accepted' }).eq('requester', p.id).eq('addressee', me.id); toast(`${p.display_name}님과 친구가 됐어요`); }
+  else if (ex) return toast('이미 요청을 보냈어요');
+  else { const { error } = await sb.from('friendships').insert({ requester: me.id, addressee: p.id }); if (error) return toast('요청을 보내지 못했어요'); toast(`${p.display_name}님에게 요청을 보냈어요`); }
+  $('addHandle').value = ''; $('addForm').hidden = true; await loadFriends(); renderHome();
+});
+
+/* ---------- me ---------- */
+$('meBtn').addEventListener('click', () => { location.hash = 'me'; });
+$('meBack').addEventListener('click', () => { location.hash = ''; });
+function openMe() { show('vMe'); $('myHandle').textContent = '@' + me.handle; $('myName').value = me.display_name; pushStatus(); }
+$('copyHandle').addEventListener('click', async () => { try { await navigator.clipboard.writeText(me.handle); toast('아이디를 복사했어요'); } catch (_) { toast('@' + me.handle); } });
+$('saveName').addEventListener('click', async () => {
+  const n = $('myName').value.trim(); if (!n) return;
+  const { error } = await sb.from('profiles').update({ display_name: n }).eq('id', me.id);
+  if (error) return toast('저장하지 못했어요'); me.display_name = n; toast('이름을 바꿨어요');
+});
+$('logout').addEventListener('click', async () => {
+  try { const reg = await navigator.serviceWorker?.ready; const s = await reg?.pushManager.getSubscription(); if (s) { await sb.from('push_subscriptions').delete().eq('endpoint', s.endpoint); await s.unsubscribe(); } } catch (_) {}
+  await sb.auth.signOut();
+});
+
+/* ---------- push notifications ---------- */
+const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+const standalone = matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+function b64(s) { const p = '='.repeat((4 - s.length % 4) % 4), b = atob((s + p).replace(/-/g, '+').replace(/_/g, '/')); return Uint8Array.from([...b].map(c => c.charCodeAt(0))); }
+async function pushStatus() {
+  const st = $('pushState'), btn = $('pushBtn');
+  $('installHint').textContent = standalone ? '' : (isIOS ? '아이폰은 Safari 공유 버튼 → "홈 화면에 추가"로 설치한 뒤 거기서 열어야 알림을 받을 수 있어요.' : '브라우저 메뉴의 "홈 화면에 추가" 또는 "앱 설치"로 설치하면 앱처럼 쓸 수 있어요.');
+  if (!('serviceWorker' in navigator) || !('PushManager' in window)) { st.textContent = isIOS && !standalone ? '홈 화면에 추가한 앱에서 알림을 켤 수 있어요.' : '이 브라우저는 알림을 지원하지 않아요.'; btn.hidden = true; return; }
+  btn.hidden = false;
+  const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+  if (Notification.permission === 'denied') { st.textContent = '알림이 꺼져 있어요. 기기 설정에서 Sappho 알림을 허용해 주세요.'; btn.hidden = true; }
+  else if (sub) { st.textContent = '이 기기에서 알림을 받고 있어요.'; btn.textContent = '이 기기 알림 끄기'; }
+  else { st.textContent = '이 기기는 아직 알림을 받지 않아요.'; btn.textContent = '알림 켜기'; }
+}
+async function enablePush() {
+  try {
+    const perm = await Notification.requestPermission(); if (perm !== 'granted') { pushStatus(); return; }
+    const reg = await navigator.serviceWorker.ready;
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VAPID_PUBLIC_KEY) });
+    const j = sub.toJSON();
+    const { error } = await sb.from('push_subscriptions').upsert({ endpoint: j.endpoint, user_id: me.id, p256dh: j.keys.p256dh, auth: j.keys.auth });
+    if (error) throw error;
+    toast('새 편지가 오면 알려 드릴게요');
+  } catch (_) { toast('알림을 켜지 못했어요'); }
+  pushStatus(); renderHome();
+}
+$('pushBtn').addEventListener('click', async () => {
+  const reg = await navigator.serviceWorker.ready, sub = await reg.pushManager.getSubscription();
+  if (sub) { await sb.from('push_subscriptions').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe(); toast('이 기기 알림을 껐어요'); pushStatus(); }
+  else enablePush();
+});
+$('pushNudgeBtn').addEventListener('click', enablePush);
+const notify = id => sb.functions.invoke('notify', { body: { message_id: id } }).catch(() => {});
+
+/* ---------- chat ---------- */
+function openChat(id) {
+  const f = friends.find(x => x.other === id && x.status === 'accepted');
+  if (!f) { location.hash = ''; return; }
+  openId = id; show('vChat');
+  const p = people[id], w = $('chatWho'); w.textContent = p?.display_name || ''; w.append(el('small', null, '@' + (p?.handle || '')));
+  renderChat(true); markTextsRead(id);
+}
+$('chatBack').addEventListener('click', () => { location.hash = ''; });
+let unf = 0;
+$('unfriend').addEventListener('click', async () => {
+  const b = $('unfriend');
+  if (Date.now() - unf > 3000) { unf = Date.now(); b.textContent = '정말 끊을까요?'; setTimeout(() => { b.textContent = '친구 끊기'; }, 3000); return; }
+  await sb.from('friendships').delete().or(`and(requester.eq.${me.id},addressee.eq.${openId}),and(requester.eq.${openId},addressee.eq.${me.id})`);
+  await loadFriends(); location.hash = '';
+});
+async function markTextsRead(id) {
+  const rows = msgs.filter(m => m.sender === id && m.recipient === me.id && m.kind === 'text' && !(reads[m.id] && reads[m.id][me.id])).map(m => ({ message_id: m.id, user_id: me.id, stage: 1 }));
+  if (!rows.length) return;
+  rows.forEach(r => { (reads[r.message_id] = reads[r.message_id] || {})[me.id] = 1; });
+  await sb.from('message_reads').upsert(rows);
+}
+function renderChat(jump) {
+  const th = $('thread'), atBottom = th.scrollHeight - th.scrollTop - th.clientHeight < 80;
+  th.textContent = '';
+  const list = msgs.filter(m => (m.sender === openId && m.recipient === me.id) || (m.recipient === openId && m.sender === me.id));
+  if (!list.length) { const e = el('div', 'empty'); e.append(el('b', null, '첫 말을 건네 보세요')); e.append(document.createTextNode('왼쪽 아래 봉투 버튼으로 그림 편지를 쓸 수 있어요.')); th.append(e); }
+  let lastDay = '';
+  list.forEach(m => {
+    const d = dayLabel(m.created_at); if (d !== lastDay) { th.append(el('div', 'day', d)); lastDay = d; }
+    const mine = m.sender === me.id, row = el('div', 'row' + (mine ? ' mine' : ''));
+    const theirStage = mine ? (reads[m.id]?.[openId] || 0) : (reads[m.id]?.[me.id] || 0);
+    if (m.kind === 'art') {
+      const b = el('button', 'env'); b.setAttribute('aria-label', `그림 편지 열기: ${m.title || '제목 없음'}`);
+      b.append(el('div', 'flap'), el('div', 'sl', 'S'));
+      const body = el('div', 'body'); body.append(el('p', 't', m.title || '제목 없음'));
+      const st = el('div', 'steps'); ['맥락', '말', '그림'].forEach((n, i) => st.append(el('span', i < theirStage ? 'on' : '', n)));
+      body.append(st); b.append(body); b.addEventListener('click', () => openLetter(m)); row.append(b);
+    } else row.append(el('div', 'bub', m.body || ''));
+    const meta = el('div', 'meta'); meta.append(el('span', null, hm(m.created_at)));
+    if (mine) meta.append(el('span', null, m.kind === 'art' ? '· ' + STAGE[theirStage] : (theirStage ? '· 읽음' : '')));
+    if (mine) {
+      const d2 = el('button', 'ghost', '지우기'); let armed = 0;
+      d2.addEventListener('click', async () => {
+        if (Date.now() - armed > 3000) { armed = Date.now(); d2.textContent = '정말 지울까요?'; setTimeout(() => { d2.textContent = '지우기'; }, 3000); return; }
+        if (m.image_path) await sb.storage.from('letters').remove([m.image_path]);
+        const { error } = await sb.from('messages').delete().eq('id', m.id);
+        if (error) return toast('지우지 못했어요'); msgs = msgs.filter(x => x.id !== m.id); renderChat();
+      });
+      meta.append(d2);
+    }
+    row.append(meta); th.append(row);
+  });
+  if (jump || atBottom) th.scrollTop = th.scrollHeight;
+}
+$('send').addEventListener('click', sendText);
+$('txt').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); sendText(); } });
+$('txt').addEventListener('input', e => { const t = e.target; t.style.height = 'auto'; t.style.height = Math.min(140, t.scrollHeight) + 'px'; });
+async function sendText() {
+  const t = $('txt'), v = t.value.trim(); if (!v || !openId) return;
+  t.value = ''; t.style.height = '';
+  const { data, error } = await sb.from('messages').insert({ sender: me.id, recipient: openId, kind: 'text', body: v }).select().single();
+  if (error) { t.value = v; return toast('보내지 못했어요'); }
+  if (!msgs.some(m => m.id === data.id)) msgs.push(data);
+  renderChat(true); notify(data.id);
+}
+
+/* ---------- reading a letter in three folds ---------- */
+const viewer = makeViewer($('rView'));
+let cur = null, curImg = null;
+function openLetter(m) {
+  cur = m; curImg = null;
+  $('rTitle').textContent = m.title || '제목 없음'; $('rCtx').textContent = m.context || '';
+  const w = $('rWords'); w.textContent = '';
+  (m.words || '').split('\n').forEach((line, i) => { const s = el('span', null, line || ' '); s.style.animationDelay = (i * .9) + 's'; w.append(s); });
+  $('reader').hidden = false; go(0);
+}
+async function markStage(m, stage) {
+  if (m.sender === me.id || (reads[m.id]?.[me.id] || 0) >= stage) return;
+  (reads[m.id] = reads[m.id] || {})[me.id] = stage;
+  await sb.from('message_reads').upsert({ message_id: m.id, user_id: me.id, stage, updated_at: new Date().toISOString() });
+}
+async function go(n) {
+  [...$('rTabs').children].forEach((s, i) => s.classList.toggle('on', i === n));
+  $('r0').hidden = n !== 0; $('r1').hidden = n !== 1; $('stage3').hidden = n !== 2;
+  if (n === 1) $('rWords').querySelectorAll('span').forEach(s => { s.style.animation = 'none'; void s.offsetWidth; s.style.animation = ''; });
+  markStage(cur, n + 1);
+  if (n === 2) {
+    $('gate').hidden = false; $('gate').style.opacity = 1; $('gateMsg').textContent = '그림을 불러오는 중…';
+    try { curImg = await loadImage(cur.image_path); viewer.start(curImg); $('gateMsg').textContent = ''; }
+    catch (_) { $('gateMsg').textContent = '그림을 불러오지 못했어요'; }
+  } else viewer.stop();
+}
+document.querySelectorAll('.rnext').forEach(b => b.addEventListener('click', () => go(+b.dataset.go)));
+$('rClose').addEventListener('click', () => { viewer.stop(); $('reader').hidden = true; renderChat(); });
+function hint(msg) { const s = $('s3msg'); s.textContent = msg; s.style.opacity = 1; setTimeout(() => { if (s.textContent === msg) s.style.opacity = 0; }, 5000); }
+$('camBtn').addEventListener('click', async () => {
+  if (!curImg) return;
+  try { await viewer.useCamera(m => { $('gateMsg').textContent = m; }); $('gate').hidden = true; hint('화면 가운데를 잠깐 바라봐 주세요. 그다음엔 곁눈으로만.'); }
+  catch (_) { $('gateMsg').textContent = '카메라를 열 수 없었어요. 손가락으로 볼 수 있어요.'; }
+});
+$('ptrBtn').addEventListener('click', () => { if (!curImg) return; viewer.usePointer(); $('gate').hidden = true; hint('누른 곳은 보이지 않아요. 누른 채로 움직이면 그 바깥이 잠깐 보여요.'); });
+const imgCache = {};
+async function loadImage(path) {
+  if (!path) throw new Error('no image');
+  if (!imgCache[path]) { const { data, error } = await sb.storage.from('letters').download(path); if (error) throw error; imgCache[path] = URL.createObjectURL(data); }
+  return new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = imgCache[path]; });
+}
+
+/* ---------- composing ---------- */
+const prev = makeViewer($('prevView'));
+let cs = 0, pic = null; // { blob, url, canvas }
+$('artBtn').addEventListener('click', () => { $('compose').hidden = false; cstep(0); });
+$('cClose').addEventListener('click', () => { prev.stop(); $('compose').hidden = true; });
+function cstep(n) {
+  cs = n;
+  document.querySelectorAll('#compose .step').forEach(s => { s.hidden = +s.dataset.s !== n; });
+  [...$('cTabs').children].forEach((s, i) => s.classList.toggle('on', i === n));
+  $('cBack').style.visibility = n ? 'visible' : 'hidden'; $('cNext').textContent = n === 2 ? '보내기' : '다음';
+  if (n === 2 && pic) { const im = new Image(); im.onload = () => prev.start(im); im.src = pic.url; } else prev.stop();
+}
+$('cBack').addEventListener('click', () => cstep(Math.max(0, cs - 1)));
+$('cNext').addEventListener('click', async () => {
+  if (cs === 0) { if (!pic) return toast('그림을 먼저 골라 주세요'); if (!$('title').value.trim()) return toast('제목을 적어 주세요'); return cstep(1); }
+  if (cs === 1) { if (!$('words').value.trim()) return toast('받는 사람이 읽을 말을 적어 주세요'); return cstep(2); }
+  const btn = $('cNext'); btn.disabled = true; btn.textContent = '보내는 중…';
+  try {
+    const path = `${me.id}/${openId}/${crypto.randomUUID()}.jpg`;
+    const up = await sb.storage.from('letters').upload(path, pic.blob, { contentType: 'image/jpeg' });
+    if (up.error) throw up.error;
+    const { data, error } = await sb.from('messages').insert({ sender: me.id, recipient: openId, kind: 'art', title: $('title').value.trim(), context: $('ctx').value.trim(), words: $('words').value.trim(), image_path: path }).select().single();
+    if (error) { await sb.storage.from('letters').remove([path]); throw error; }
+    if (!msgs.some(m => m.id === data.id)) msgs.push(data);
+    notify(data.id);
+    prev.stop(); $('compose').hidden = true;
+    ['title', 'ctx', 'words', 'heart'].forEach(i => { $(i).value = ''; }); pic = null; $('file').value = '';
+    $('dropTxt').textContent = '그림이나 사진을 고르세요'; $('aiNote').textContent = '';
+    renderChat(true); toast('편지를 보냈어요');
+  } catch (_) { toast('보내지 못했어요. 잠시 뒤 다시 해 주세요.'); }
+  finally { btn.disabled = false; btn.textContent = '보내기'; }
+});
+function shrink(file, max) {
+  return new Promise((ok, no) => {
+    const u = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      const s = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas');
+      c.width = Math.round(im.width * s); c.height = Math.round(im.height * s);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(u); ok(c);
+    };
+    im.onerror = no; im.src = u;
+  });
+}
+$('file').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  try {
+    const c = await shrink(f, 1600);
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', .86));
+    pic = { blob, url: URL.createObjectURL(blob), canvas: c };
+    const d = $('dropTxt'); d.textContent = ''; const im = new Image(); im.src = pic.url; im.alt = '고른 그림'; d.append(im);
+  } catch (_) { toast('이 그림은 열 수 없어요'); }
+});
+$('aiBtn').addEventListener('click', async () => {
+  const btn = $('aiBtn'), note = $('aiNote');
+  btn.disabled = true; btn.textContent = '쓰는 중…'; note.textContent = '그림과 속마음을 읽고 쓰는 중이에요. 10초쯤 걸려요.';
+  try {
+    let image = null;
+    if (pic) { const c = pic.canvas, s = Math.min(1, 1000 / Math.max(c.width, c.height)), k = document.createElement('canvas'); k.width = Math.round(c.width * s); k.height = Math.round(c.height * s); k.getContext('2d').drawImage(c, 0, 0, k.width, k.height); image = k.toDataURL('image/jpeg', .8).split(',')[1]; }
+    const { data, error } = await sb.functions.invoke('draft', { body: { title: $('title').value.trim(), context: $('ctx').value.trim(), heart: $('heart').value.trim(), tone: $('tone').value, image } });
+    if (error || !data?.text) throw error || new Error('empty');
+    $('words').value = data.text; note.textContent = '초안이에요. 내 말로 고쳐 써 주세요. 다시 누르면 새 초안을 받아요.';
+  } catch (e) {
+    const ctx = await e?.context?.json?.().catch(() => null);
+    note.textContent = ctx?.error === 'not_allowed' ? '이 계정은 AI 초안을 쓸 수 없게 되어 있어요. 직접 써 주세요.' : '초안을 받지 못했어요. 직접 쓰거나 잠시 뒤 다시 눌러 주세요.';
+  } finally { btn.disabled = false; btn.textContent = 'Claude와 초안 쓰기'; }
+});

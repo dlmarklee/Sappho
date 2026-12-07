@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sappho</title>
+<meta name="description" content="말하지 않으면 아파요. 그림과 말을 세 번에 나눠 건네는 메신저.">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Sappho">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="theme-color" content="#ecdfd8" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#1a1416" media="(prefers-color-scheme: dark)">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&family=Nanum+Pen+Script&display=swap" rel="stylesheet">
+<style>
+/* VOICE tender and hushed: two people writing what they can't quite say out loud
+   IDEA a correspondence on rose-clay paper; each drawing arrives as a sealed letter opened in three folds
+   PICTURE the chat itself; a letter opens full screen: title, then words, then a picture seen only sideways
+   COLOUR clay paper, plum ink, one deep red seal; the third fold is black night
+   TYPE Gowun Batang for titles, Gowun Dodum for text, Nanum Pen Script for handwritten titles */
+:root{color-scheme:light dark;--bg:light-dark(#ecdfd8,#1a1416);--paper:light-dark(#f8f1ec,#251c1f);--ink:light-dark(#2b1f24,#efe3dd);--mute:light-dark(#7a6469,#a8949a);--line:light-dark(#d6c3ba,#3d2f33);--seal:light-dark(#9e2a2b,#e0625a);--mine:light-dark(#4a2e3a,#5a3a48);--mineInk:#f8ede8}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.6 "Gowun Dodum",system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--seal);outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.pill{min-height:44px;padding:0 18px;border-radius:999px;border:1px solid var(--line);background:var(--paper);display:inline-flex;align-items:center;justify-content:center;gap:6px}
+.pill.go{background:var(--seal);border-color:var(--seal);color:#fff8f3}
+.pill:disabled{opacity:.45;cursor:default}
+.ghost{background:none;border:0;color:var(--mute);min-height:40px;padding:0 8px;font-size:14px}
+.screen{position:fixed;inset:0;display:grid;grid-template-rows:auto minmax(0,1fr) auto;max-width:760px;margin:0 auto;padding-left:env(safe-area-inset-left);padding-right:env(safe-area-inset-right)}
+.top{padding:calc(12px + env(safe-area-inset-top)) 16px 10px;display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:1px solid var(--line)}
+.brand{font:italic 400 32px/1.05 "Gowun Batang",serif;margin:0;letter-spacing:-.02em}
+.sub{margin:2px 0 0;color:var(--mute);font-size:14px}
+.scroll{overflow-y:auto;overscroll-behavior:contain}
+label.f{display:flex;flex-direction:column;gap:6px;font-size:14px;color:var(--mute)}
+label.f input,label.f textarea,label.f select{font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--paper);color:var(--ink)}
+label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
+.hint{font-size:14px;color:var(--mute);margin:0}
+#toast{position:fixed;left:50%;bottom:calc(88px + env(safe-area-inset-bottom));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:8px 14px;border-radius:999px;font-size:14px;opacity:0;pointer-events:none;transition:opacity .3s;max-width:90vw;text-align:center;z-index:60}
+#toast.on{opacity:1}
+</style>
+</head>
+<body>
+
+<!-- 처음: 로그인 / 설정 안내 -->
+<style>
+.center{position:fixed;inset:0;display:grid;place-items:center;padding:24px;overflow-y:auto}
+.card{width:min(380px,100%);display:flex;flex-direction:column;gap:14px}
+.card .brand{font-size:56px;text-align:center}
+.card .sub{text-align:center;margin-bottom:10px}
+.seal{width:64px;height:64px;border-radius:50%;background:var(--seal);margin:0 auto 6px;display:grid;place-items:center;color:#fff8f3;font:700 22px "Gowun Batang",serif;box-shadow:0 3px 0 color-mix(in srgb,var(--seal) 60%,#000)}
+</style>
+<section class="center" id="vSetup" hidden>
+  <div class="card"><div class="seal">S</div><h1 class="brand">Sappho</h1>
+  <p class="hint">아직 서버가 연결되지 않았어요. <b>config.js</b>에 Supabase 주소와 키를 넣어 주세요. 방법은 README.md에 있어요.</p></div>
+</section>
+<section class="center" id="vLogin" hidden>
+  <form class="card" id="loginForm">
+    <div class="seal">S</div><h1 class="brand">Sappho</h1><p class="sub">말하지 않으면 아파요</p>
+    <label class="f">이메일<input type="email" id="email" autocomplete="email" required placeholder="you@example.com"></label>
+    <div id="codeWrap" hidden><label class="f">메일로 받은 6자리 숫자<input id="code" inputmode="numeric" autocomplete="one-time-code" maxlength="10" placeholder="123456"></label></div>
+    <button class="pill go" id="loginBtn">로그인 코드 받기</button>
+    <p class="hint" id="loginMsg">처음이면 자동으로 가입돼요.</p>
+  </form>
+</section>
+<section class="center" id="vHandle" hidden>
+  <form class="card" id="handleForm">
+    <h1 class="brand" style="font-size:36px">반가워요</h1>
+    <p class="sub">친구가 나를 찾을 때 쓸 아이디를 정해 주세요.</p>
+    <label class="f">아이디 (영문 소문자, 숫자, _ . 3~20자)<input id="hHandle" autocapitalize="off" autocomplete="username" required pattern="[a-z0-9_.]{3,20}" placeholder="sappho_01"></label>
+    <label class="f">보여질 이름<input id="hName" maxlength="30" required placeholder="예: 은서"></label>
+    <button class="pill go">시작하기</button><p class="hint" id="handleMsg"></p>
+  </form>
+</section>
+
+<!-- 대화 목록 -->
+<style>
+.list{padding:8px 0 24px}
+.sec{font-size:13px;color:var(--mute);padding:14px 16px 4px}
+.item{display:flex;align-items:center;gap:12px;width:100%;padding:12px 16px;background:none;border:0;text-align:left}
+.item:hover{background:color-mix(in srgb,var(--paper) 70%,transparent)}
+.av{flex:none;width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font:700 18px "Gowun Batang",serif;color:#fff8f3}
+.item .txt{flex:1;display:flex;flex-direction:column}
+.item .nm{font-weight:700;display:flex;gap:6px;align-items:baseline}
+.item .nm small{font-weight:400;color:var(--mute);font-size:13px}
+.item .pv{color:var(--mute);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.item .rt{flex:none;display:flex;flex-direction:column;align-items:flex-end;gap:4px;font-size:12px;color:var(--mute)}
+.badge{background:var(--seal);color:#fff8f3;border-radius:999px;font-size:12px;min-width:20px;height:20px;padding:0 6px;display:grid;place-items:center}
+.addbox{display:flex;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line);background:var(--paper)}
+.addbox input{flex:1;font-size:16px;padding:10px 12px;border-radius:10px;border:1px solid var(--line);background:var(--bg)}
+.acts{display:flex;gap:6px}
+.acts .pill{min-height:36px;padding:0 12px;font-size:14px}
+.empty{text-align:center;color:var(--mute);padding:40px 24px}
+.empty b{display:block;font:700 20px "Gowun Batang",serif;color:var(--ink);margin-bottom:6px}
+.iconbtn{width:44px;height:44px;border-radius:50%;border:1px solid var(--line);background:var(--paper);display:grid;place-items:center;padding:0}
+</style>
+<section class="screen" id="vHome" hidden>
+  <header class="top"><div><h1 class="brand">Sappho</h1><p class="sub">말하지 않으면 아파요</p></div>
+    <div style="display:flex;gap:8px"><button class="iconbtn" id="addBtn" aria-label="아이디로 친구 추가" title="친구 추가"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="10" cy="8" r="4"/><path d="M3 20c1-4 4-6 7-6s6 2 7 6M19 7v6M16 10h6"/></svg></button>
+    <button class="iconbtn" id="meBtn" aria-label="내 정보" title="내 정보"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M5 19l2-2M17 7l2-2"/></svg></button></div>
+  </header>
+  <div class="scroll">
+    <form class="addbox" id="addForm" hidden><input id="addHandle" autocapitalize="off" placeholder="친구 아이디" aria-label="친구 아이디"><button class="pill go">요청</button></form>
+    <div class="list" id="list"></div>
+  </div>
+  <div id="pushNudge" style="padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line)" hidden><button class="pill" id="pushNudgeBtn" style="width:100%">새 편지가 오면 알림 받기</button></div>
+</section>
+
+<!-- 내 정보 -->
+<section class="screen" id="vMe" hidden>
+  <header class="top"><button class="ghost" id="meBack">← 목록</button><h2 style="margin:0;font:700 20px 'Gowun Batang',serif">내 정보</h2><span style="width:60px"></span></header>
+  <div class="scroll" style="padding:20px 16px;display:flex;flex-direction:column;gap:16px;max-width:520px;width:100%;margin:0 auto">
+    <div><div class="hint">내 아이디 · 친구에게 알려 주세요</div><div style="font:700 26px 'Gowun Batang',serif" id="myHandle"></div><button class="ghost" id="copyHandle" style="padding:0">아이디 복사</button></div>
+    <label class="f">보여질 이름<input id="myName" maxlength="30"></label>
+    <button class="pill" id="saveName">이름 저장</button>
+    <div><div class="hint" id="pushState">알림 상태를 확인하는 중…</div></div>
+    <button class="pill" id="pushBtn">알림 켜기</button>
+    <p class="hint" id="installHint"></p>
+    <button class="pill" id="logout">로그아웃</button>
+  </div>
+</section>
+
+<!-- 대화방 -->
+<style>
+#thread{padding:18px 16px 24px;display:flex;flex-direction:column;gap:14px}
+.row{display:flex;flex-direction:column;align-items:flex-start;gap:4px;max-width:86%}
+.row.mine{align-self:flex-end;align-items:flex-end}
+.bub{padding:10px 14px;border-radius:18px 18px 18px 6px;background:var(--paper);border:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
+.mine .bub{background:var(--mine);color:var(--mineInk);border-color:transparent;border-radius:18px 18px 6px 18px}
+.meta{font-size:13px;color:var(--mute);padding:0 6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.day{align-self:center;font-size:13px;color:var(--mute);padding:2px 12px;border-radius:999px;background:var(--paper)}
+.env{width:min(300px,72vw);text-align:left;padding:0;border:1px solid var(--line);border-radius:14px;background:var(--paper);overflow:hidden;position:relative;box-shadow:0 2px 0 var(--line)}
+.env .flap{height:62px;background:linear-gradient(160deg,color-mix(in srgb,var(--paper) 60%,var(--line)),var(--paper));clip-path:polygon(0 0,100% 0,100% 30%,50% 100%,0 30%)}
+.env .sl{position:absolute;left:50%;top:44px;width:34px;height:34px;margin-left:-17px;border-radius:50%;background:var(--seal);color:#fff8f3;display:grid;place-items:center;font:700 15px "Gowun Batang",serif;box-shadow:0 2px 0 color-mix(in srgb,var(--seal) 60%,#000)}
+.env .body{padding:22px 16px 14px}
+.env .t{font:400 28px/1.1 "Nanum Pen Script",cursive;margin:0 0 6px;overflow-wrap:anywhere}
+.steps{display:flex;gap:6px;font-size:13px;color:var(--mute)}
+.steps span{padding:2px 8px;border-radius:999px;border:1px solid var(--line)}
+.steps span.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.bar{display:flex;gap:8px;align-items:flex-end;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bg)}
+.bar textarea{flex:1;min-height:44px;max-height:140px;resize:none;padding:10px 14px;border-radius:22px;border:1px solid var(--line);background:var(--paper);font-size:16px;line-height:1.4}
+.who{font:700 18px "Gowun Batang",serif;margin:0;text-align:center;flex:1}
+.who small{display:block;font:400 13px "Gowun Dodum",sans-serif;color:var(--mute)}
+</style>
+<section class="screen" id="vChat" hidden>
+  <header class="top"><button class="ghost" id="chatBack">← 목록</button><h2 class="who" id="chatWho"></h2><button class="ghost" id="unfriend">친구 끊기</button></header>
+  <main class="scroll" id="thread" aria-live="polite"></main>
+  <footer class="bar">
+    <button class="pill" id="artBtn" style="width:44px;padding:0;flex:none" aria-label="그림 편지 쓰기" title="그림 편지 쓰기"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg></button>
+    <textarea id="txt" rows="1" placeholder="말 건네기" aria-label="메시지"></textarea>
+    <button class="pill go" id="send">보내기</button>
+  </footer>
+</section>
+
+<!-- 그림 편지 쓰기 -->
+<style>
+.sheet{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;flex-direction:column}
+.shead{display:flex;align-items:center;justify-content:space-between;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;border-bottom:1px solid var(--line);gap:8px}
+.shead h2{font:700 20px "Gowun Batang",serif;margin:0}
+.tabs{display:flex;gap:6px}
+.tabs span{font-size:13px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);color:var(--mute);white-space:nowrap}
+.tabs span.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+.sbody{flex:1;overflow-y:auto;padding:18px 16px;max-width:640px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:14px}
+.sfoot{display:flex;justify-content:space-between;gap:8px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);max-width:640px;width:100%;margin:0 auto}
+.drop{border:1.5px dashed var(--line);border-radius:14px;min-height:160px;display:grid;place-items:center;text-align:center;color:var(--mute);padding:12px;cursor:pointer;background:var(--paper)}
+.drop img{max-width:100%;max-height:44vh;border-radius:8px;display:block}
+.drop input{display:none}
+.airow{display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end}
+.airow label.f{flex:1 1 160px}
+#words{min-height:200px;font-family:"Gowun Batang",serif}
+.prevbox{position:relative;height:52vh;border-radius:14px;overflow:hidden;background:#000}
+.prevbox canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+</style>
+<section class="sheet" id="compose" hidden aria-label="그림 편지 쓰기">
+  <div class="shead"><button class="ghost" id="cClose">닫기</button><h2>그림 편지</h2><div class="tabs" id="cTabs"><span>맥락</span><span>말</span><span>그림</span></div></div>
+  <div class="sbody">
+    <div class="step" data-s="0">
+      <label class="drop"><input type="file" id="file" accept="image/*"><span id="dropTxt">그림이나 사진을 고르세요<br><small>받는 사람은 이걸 마지막에, 곁눈으로만 봐요</small></span></label>
+      <label class="f">제목<input id="title" maxlength="60" placeholder="예: 일요일 저녁의 커피"></label>
+      <label class="f">이 그림을 그리게 된 맥락<textarea id="ctx" maxlength="1200" placeholder="언제, 어디서, 어떤 마음으로 그렸는지"></textarea></label>
+    </div>
+    <div class="step" data-s="1" hidden>
+      <label class="f">속마음 · 나만 봐요<textarea id="heart" maxlength="4000" placeholder="이 그림에 담은 진짜 마음을 걸러내지 말고 다 적어 보세요."></textarea></label>
+      <p class="hint">속마음은 받는 사람에게 보내지 않고 저장하지도 않아요. Claude가 그림을 해석하는 글을 쓸 때만 읽어요. 내 의도는 비치되, 완곡하게 옮겨져요.</p>
+      <div class="airow">
+        <label class="f">어조<select id="tone"><option value="plain">담담한 해석</option><option value="poem">짧은 시처럼</option><option value="letter">편지처럼</option><option value="story">짧은 이야기처럼</option></select></label>
+        <button class="pill" id="aiBtn" type="button">Claude와 초안 쓰기</button>
+      </div>
+      <label class="f">받는 사람이 읽을 말<textarea id="words" maxlength="3000" placeholder="초안을 받아서 고쳐 쓰거나, 직접 쓰세요"></textarea></label>
+      <p class="hint" id="aiNote"></p>
+    </div>
+    <div class="step" data-s="2" hidden>
+      <p class="hint">받는 사람이 마지막에 보게 될 화면이에요. 누른 곳 주변은 어둡게 가려지고, 그 바깥에서만 흐릿하게 보여요. 받는 사람은 카메라로 눈의 방향을 따라가게 할 수도 있어요.</p>
+      <div class="prevbox"><canvas id="prevView"></canvas></div>
+    </div>
+  </div>
+  <div class="sfoot"><button class="pill" id="cBack">이전</button><button class="pill go" id="cNext">다음</button></div>
+</section>
+
+<!-- 그림 편지 읽기 -->
+<style>
+#reader{background:#120d0f;color:#efe3dd}
+#reader .shead{border-color:#2e2427}
+#reader .tabs span{border-color:#3d3033;color:#a8949a}
+#reader .tabs span.on{background:#efe3dd;color:#120d0f}
+#reader .ghost{color:#a8949a}
+.rbody{flex:1;position:relative;overflow:hidden}
+.rpage{position:absolute;inset:0;overflow-y:auto;padding:clamp(28px,8vh,80px) 22px 30px;display:flex;flex-direction:column;align-items:center}
+.rpage .in{max-width:560px;width:100%}
+.rtitle{font:400 clamp(44px,12vw,72px)/1.05 "Nanum Pen Script",cursive;margin:0 0 22px;overflow-wrap:anywhere}
+.rctx{white-space:pre-wrap;color:#cdbdb6;font-size:17px;line-height:1.8}
+.rwords{font:400 19px/2 "Gowun Batang",serif;white-space:pre-wrap}
+.rwords span{display:block;opacity:0;transform:translateY(6px);animation:rise 1.4s forwards}
+@keyframes rise{to{opacity:1;transform:none}}
+.rnext{margin-top:34px;align-self:center;background:transparent;color:#efe3dd;border-color:#3d3033}
+#stage3{position:absolute;inset:0;background:#000}
+#rView{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#gate{position:absolute;inset:0;display:grid;place-items:center;padding:24px;background:#000;transition:opacity 1s}
+#gate .in{max-width:330px;text-align:center;display:flex;flex-direction:column;gap:10px}
+#gate p{color:#a8949a;font-size:15px;margin:0 0 8px}
+#gate .pill{background:transparent;color:#efe3dd;border-color:#3d3033}
+#s3msg{position:absolute;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom));text-align:center;color:#8a7f7b;font-size:14px;pointer-events:none;transition:opacity 1.2s;padding:0 20px}
+</style>
+<section class="sheet" id="reader" hidden aria-label="그림 편지 읽기">
+  <div class="shead"><button class="ghost" id="rClose">닫기</button><div class="tabs" id="rTabs"><span>맥락</span><span>말</span><span>그림</span></div><span style="width:44px"></span></div>
+  <div class="rbody">
+    <div class="rpage" id="r0"><div class="in"><h2 class="rtitle" id="rTitle"></h2><div class="rctx" id="rCtx"></div></div><button class="pill rnext" data-go="1">말로 들어 보기</button></div>
+    <div class="rpage" id="r1" hidden><div class="in"><div class="rwords" id="rWords"></div></div><button class="pill rnext" data-go="2">그림 보기 · 곁눈으로만</button></div>
+    <div id="stage3" hidden>
+      <canvas id="rView" aria-label="곁눈으로만 보이는 그림"></canvas>
+      <div id="gate"><div class="in"><p>이 그림은 똑바로 보면 보이지 않아요. 곁눈으로만 볼 수 있어요.<br><br>카메라로 눈의 방향을 읽어요. 영상은 이 기기 안에서만 쓰이고 저장하거나 보내지 않아요.</p>
+        <button class="pill" id="camBtn">카메라로 보기</button><button class="pill" id="ptrBtn">손가락으로 보기</button><p id="gateMsg" style="margin:6px 0 0;font-size:13px"></p></div></div>
+      <div id="s3msg"></div>
+    </div>
+  </div>
+</section>
+
+<div id="toast" role="status"></div>
+<script type="module" src="app.js"></script>
+</body>
+</html>
