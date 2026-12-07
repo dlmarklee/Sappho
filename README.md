@@ -31,6 +31,7 @@ Sappho는 두 사람이 말과 그림을 주고받는 메신저예요. 그림 �
 1. [supabase.com](https://supabase.com)에서 가입하고 **New project**를 만들어요. 지역은 `Northeast Asia (Seoul)`이 가까워요.
 2. 왼쪽 **SQL Editor**를 열고 `supabase/migrations/0001_init.sql` 내용 전체를 붙여 넣은 뒤 **Run**을 눌러요.
    테이블, 보안 규칙, 그림 저장소(`letters`), 실시간 설정이 한 번에 만들어져요.
+3. 이어서 `supabase/migrations/0002_grants.sql`도 같은 방법으로 실행해요. 앱이 표를 쓸 수 있게 허락하는 단계예요. 빼먹으면 `permission denied for table` 오류가 나요.
 
 ### 2. 로그인 설정
 Sappho는 이메일과 비밀번호로 가입해요. 메일을 보내지 않으니 메일 설정이 필요 없어요.
