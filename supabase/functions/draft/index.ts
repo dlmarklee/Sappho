@@ -75,7 +75,12 @@ ${image ? "그림은 첨부했어요." : "그림은 볼 수 없으니 제목과 
       }),
     });
     const out = await r.json();
-    if (!r.ok) return json({ error: out?.error?.message ?? "claude_error" }, 502);
+    if (!r.ok) {
+      const msg = String(out?.error?.message ?? "");
+      // 크레딧(토큰)이 다 떨어졌을 때: 앱이 알아볼 수 있게 따로 알려요
+      if (/credit balance|billing|purchase credits/i.test(msg)) return json({ error: "no_credit" }, 402);
+      return json({ error: msg || "claude_error" }, 502);
+    }
     const text = (out.content ?? []).filter((b: { type: string }) => b.type === "text").map((b: { text: string }) => b.text).join("").trim();
     return json({ text });
   } catch (e) {
