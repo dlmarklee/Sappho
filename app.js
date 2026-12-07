@@ -1,4 +1,4 @@
-import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/+esm';
+import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY } from './config.js';
 import { makeViewer } from './viewer.js';
 
@@ -57,7 +57,7 @@ $('loginForm').addEventListener('submit', async e => {
       : m.includes('Invalid login') ? '이메일이나 비밀번호가 맞지 않아요.'
       : m.includes('Email not confirmed') ? '이메일 확인이 켜져 있어요. Supabase에서 "Confirm email"을 꺼 주세요.'
       : m.includes('Password') ? '비밀번호는 6자 이상이어야 해요.'
-      : '잘 되지 않았어요. 잠시 뒤 다시 해 주세요.';
+      : '잘 되지 않았어요: ' + (m || '알 수 없는 오류');
   } finally { btn.disabled = false; }
 });
 
