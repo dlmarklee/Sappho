@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY } from './config.js?v=2612071933';
-import { makeViewer, damageLevel } from './viewer.js?v=2612071933';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY } from './config.js?v=2612072340';
+import { makeViewer, damageLevel } from './viewer.js?v=2612072340';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -163,7 +163,7 @@ function route() {
 }
 
 /* ---------- home: friends + conversations ---------- */
-const unreadFrom = id => msgs.filter(m => m.sender === id && m.recipient === me.id && !(reads[m.id] && reads[m.id][me.id])).length;
+const unreadFrom = id => id === me.id ? 0 : msgs.filter(m => m.sender === id && m.recipient === me.id && !(reads[m.id] && reads[m.id][me.id])).length;
 const lastWith = id => { for (let i = msgs.length - 1; i >= 0; i--) { const m = msgs[i]; if ((m.sender === id && m.recipient === me.id) || (m.recipient === id && m.sender === me.id)) return m; } return null; };
 function avatar(p) { const a = el('div', 'av', (p?.display_name || '?').slice(0, 1)); a.style.background = hue(p?.id || '?'); return a; }
 
@@ -186,8 +186,16 @@ function renderHome() {
       acts.append(ok, no); it.append(avatar(p), t, acts); list.append(it);
     });
   }
+  list.append(el('div', 'sec', '대화'));
+  {
+    const b = el('button', 'item'), t = el('div', 'txt'), l = lastWith(me.id);
+    const nm = el('div', 'nm', '나와의 채팅'); nm.append(el('small', null, '@' + me.handle)); t.append(nm);
+    t.append(el('div', 'pv', l ? (l.kind === 'art' ? `그림 편지 · ${l.title || ''}` : l.body) : '나에게 남기는 말과 그림'));
+    const rt = el('div', 'rt'); if (l) rt.append(el('span', null, shortWhen(l.created_at)));
+    b.append(avatar(me), t, rt); b.addEventListener('click', () => { location.hash = 'chat-' + me.id; });
+    list.append(b);
+  }
   if (accepted.length) {
-    list.append(el('div', 'sec', '대화'));
     accepted.forEach(f => {
       const p = people[f.other], b = el('button', 'item'), t = el('div', 'txt');
       const nm = el('div', 'nm', p?.display_name || '알 수 없음'); nm.append(el('small', null, '@' + (p?.handle || ''))); t.append(nm);
@@ -291,11 +299,13 @@ const notify = id => sb.functions.invoke('notify', { body: { message_id: id } })
 
 /* ---------- chat ---------- */
 function openChat(id) {
+  const self = id === me.id;
   const f = friends.find(x => x.other === id && x.status === 'accepted');
-  if (!f) { location.hash = ''; return; }
+  if (!f && !self) { location.hash = ''; return; }
   openId = id; show('vChat');
-  const p = people[id], w = $('chatWho'); w.textContent = p?.display_name || ''; w.append(el('small', null, '@' + (p?.handle || '')));
-  renderChat(true); markTextsRead(id);
+  const p = people[id], w = $('chatWho'); w.textContent = self ? '나와의 채팅' : (p?.display_name || ''); w.append(el('small', null, '@' + (p?.handle || '')));
+  $('unfriend').style.visibility = self ? 'hidden' : 'visible';
+  renderChat(true); if (!self) markTextsRead(id);
 }
 $('chatBack').addEventListener('click', () => { location.hash = ''; });
 let unf = 0;
@@ -315,7 +325,8 @@ function renderChat(jump) {
   const th = $('thread'), atBottom = th.scrollHeight - th.scrollTop - th.clientHeight < 80;
   th.textContent = '';
   const list = msgs.filter(m => (m.sender === openId && m.recipient === me.id) || (m.recipient === openId && m.sender === me.id));
-  if (!list.length) { const e = el('div', 'empty'); e.append(el('b', null, '첫 말을 건네 보세요')); e.append(document.createTextNode('왼쪽 아래 봉투 버튼으로 그림 편지를 쓸 수 있어요.')); th.append(e); }
+  const self = openId === me.id;
+  if (!list.length) { const e = el('div', 'empty'); e.append(el('b', null, self ? '나에게 먼저 남겨 보세요' : '첫 말을 건네 보세요')); e.append(document.createTextNode('왼쪽 아래 봉투 버튼으로 그림 편지를 쓸 수 있어요.')); th.append(e); }
   let lastDay = '';
   list.forEach(m => {
     const d = dayLabel(m.created_at); if (d !== lastDay) { th.append(el('div', 'day', d)); lastDay = d; }
@@ -330,7 +341,7 @@ function renderChat(jump) {
       body.append(st); b.append(body); b.addEventListener('click', () => openLetter(m)); row.append(b);
     } else row.append(el('div', 'bub', m.body || ''));
     const meta = el('div', 'meta'); meta.append(el('span', null, hm(m.created_at)));
-    if (mine) meta.append(el('span', null, m.kind === 'art' ? '· ' + STAGE[theirStage] : (theirStage ? '· 읽음' : '')));
+    if (mine && !self) meta.append(el('span', null, m.kind === 'art' ? '· ' + STAGE[theirStage] : (theirStage ? '· 읽음' : '')));
     if (m.kind === 'art') { const lv = Math.round(damageLevel(damage[m.id]) * 100); if (lv) meta.append(el('span', null, `· ${lv}% 지워짐`)); }
     if (mine) {
       const d2 = el('button', 'ghost', '지우기'); let armed = 0;
@@ -355,7 +366,7 @@ async function sendText() {
   const { data, error } = await sb.from('messages').insert({ sender: me.id, recipient: openId, kind: 'text', body: v }).select().single();
   if (error) { t.value = v; return toast('보내지 못했어요'); }
   if (!msgs.some(m => m.id === data.id)) msgs.push(data);
-  renderChat(true); notify(data.id);
+  renderChat(true); if (openId !== me.id) notify(data.id);
 }
 
 /* ---------- reading a letter in three folds ---------- */
@@ -454,7 +465,7 @@ $('cNext').addEventListener('click', async () => {
     const { data, error } = await sb.from('messages').insert({ sender: me.id, recipient: openId, kind: 'art', title: $('title').value.trim(), context: $('ctx').value.trim(), words: $('words').value.trim(), image_path: path, ...($('fragile').checked ? { fragile: true } : {}) }).select().single();
     if (error) { await sb.storage.from('letters').remove([path]); throw error; }
     if (!msgs.some(m => m.id === data.id)) msgs.push(data);
-    notify(data.id);
+    if (openId !== me.id) notify(data.id);
     prev.stop(); $('compose').hidden = true;
     ['title', 'ctx', 'words', 'heart'].forEach(i => { $(i).value = ''; }); pic = null; $('file').value = ''; $('fragile').checked = false;
     $('dropTxt').textContent = '그림이나 사진을 고르세요'; $('aiNote').textContent = '';
@@ -498,6 +509,8 @@ $('aiBtn').addEventListener('click', async () => {
     $('words').value = data.text; note.textContent = '초안이에요. 내 말로 고쳐 써 주세요. 다시 누르면 새 초안을 받아요.';
   } catch (e) {
     const ctx = await e?.context?.json?.().catch(() => null);
-    note.textContent = ctx?.error === 'not_allowed' ? '이 계정은 AI 초안을 쓸 수 없게 되어 있어요. 직접 써 주세요.' : '초안을 받지 못했어요. 직접 쓰거나 잠시 뒤 다시 눌러 주세요.';
+    note.textContent = ctx?.error === 'not_allowed' ? '이 계정은 AI 초안을 쓸 수 없게 되어 있어요. 직접 써 주세요.'
+      : ctx?.error === 'no_credit' ? '토큰이 다 떨어졌어요. Anthropic 콘솔에서 크레딧을 충전하면 다시 쓸 수 있어요. 지금은 직접 써 주세요.'
+      : '초안을 받지 못했어요. 직접 쓰거나 잠시 뒤 다시 눌러 주세요.';
   } finally { btn.disabled = false; btn.textContent = 'Claude와 초안 쓰기'; }
 });
