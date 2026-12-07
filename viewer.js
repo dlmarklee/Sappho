@@ -7,17 +7,50 @@ const T = {
   holeCam: 1.24, holePtr: .62, // 시선 주변 어두운 원의 크기
   blur: [[6, 1.9], [14, 1.5], [30, 1.15]],
   core: .35, reveal: 2.4, decay: .07, decayStill: .4, fovEat: 2.5,
+  wear: .38,      // 똑바로 볼 때 그림이 닳는 빠르기 (1초에 중심이 38%씩)
+  wearR: .14,     // 닳는 자리의 크기 (화면 짧은 변 대비)
 };
+export const DMG_W = 48; // 훼손 지도의 가로 칸 수 (세로는 그림 비율대로)
 
 export function makeViewer(view) {
   const vx = view.getContext('2d');
   const src = document.createElement('canvas'), sx = src.getContext('2d');
+  const orig = document.createElement('canvas'), ox = orig.getContext('2d');
+  const ruin = document.createElement('canvas'), rx = ruin.getContext('2d');
+  const dmc = document.createElement('canvas'), dmx = dmc.getContext('2d');
   const tmp = document.createElement('canvas'), tx = tmp.getContext('2d');
   const mc = document.createElement('canvas'), mx = mc.getContext('2d');
   let W = 1, H = 1, SW = 1, SH = 1, dpr = 1, fit = { x: 0, y: 0, w: 0, h: 0 }, blurs = [];
   const MW = 40; let MH = 40, mask = new Float32Array(MW * MH);
   let mode = 'ptr', gx = .5, gy = .5, pgx = .5, pgy = .5, motion = 0, present = false, eyeJolt = 0, veil = 1;
   let run = false, last = 0, raf = 0;
+  // 훼손: 그림 위의 칸마다 0(온전)~1(지워짐). 줄어들지 않아요.
+  let DW = DMG_W, DH = 32, dmg = null, wear = false, onWear = null, dmgDirty = false, lastCompose = 0;
+
+  // 지워진 모습: 형체가 녹아 없어지고 빛이 빠진 종이
+  function buildRuin() {
+    ruin.width = W; ruin.height = H;
+    const sm = document.createElement('canvas'), sc = sm.getContext('2d');
+    sm.width = Math.max(2, Math.round(W / 60)); sm.height = Math.max(2, Math.round(H / 60));
+    sc.drawImage(orig, 0, 0, sm.width, sm.height);
+    rx.imageSmoothingQuality = 'high'; rx.drawImage(sm, 0, 0, W, H);
+    rx.fillStyle = 'rgba(14,10,12,.78)'; rx.fillRect(0, 0, W, H);
+    let s = 7; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
+    for (let i = 0; i < (W * H) / 260; i++) { rx.fillStyle = `rgba(${r() < .5 ? '255,240,230' : '0,0,0'},${.05 + r() * .12})`; rx.fillRect(r() * W, r() * H, 1 + r() * 2, 1 + r() * 2); }
+  }
+  // 원본 위에 훼손 지도만큼 지워진 모습을 덮어 지금의 그림을 만들어요
+  function compose() {
+    sx.globalCompositeOperation = 'source-over'; sx.drawImage(orig, 0, 0);
+    if (!dmg) return;
+    const id = dmx.createImageData(DW, DH);
+    let any = false;
+    for (let k = 0; k < dmg.length; k++) { const a = Math.round(Math.min(1, dmg[k] * 1.15) * 255); id.data[k * 4 + 3] = a; if (a) any = true; }
+    if (!any) return;
+    dmx.putImageData(id, 0, 0);
+    const t = document.createElement('canvas'), tc = t.getContext('2d'); t.width = W; t.height = H;
+    tc.drawImage(ruin, 0, 0); tc.globalCompositeOperation = 'destination-in'; tc.imageSmoothingEnabled = true; tc.drawImage(dmc, 0, 0, W, H);
+    sx.drawImage(t, 0, 0);
+  }
 
   function layout() {
     const r = view.getBoundingClientRect();
@@ -25,6 +58,10 @@ export function makeViewer(view) {
     view.width = Math.round(SW * dpr); view.height = Math.round(SH * dpr);
     const s = Math.min(SW / W, SH / H); fit = { w: W * s, h: H * s, x: (SW - W * s) / 2, y: (SH - H * s) / 2 };
     tmp.width = SW; tmp.height = SH;
+    buildBlurs();
+    MH = Math.max(8, Math.round(MW * SH / SW)); mask = new Float32Array(MW * MH); mc.width = MW; mc.height = MH;
+  }
+  function buildBlurs() {
     blurs = T.blur.map(([f, reach]) => {
       const sm = document.createElement('canvas'), sc = sm.getContext('2d');
       sm.width = Math.max(2, Math.round(SW / f)); sm.height = Math.max(2, Math.round(SH / f));
@@ -34,7 +71,6 @@ export function makeViewer(view) {
       bc.imageSmoothingQuality = 'high'; bc.drawImage(sm, 0, 0, SW, SH);
       return { c: big, reach };
     });
-    MH = Math.max(8, Math.round(MW * SH / SW)); mask = new Float32Array(MW * MH); mc.width = MW; mc.height = MH;
   }
 
   function step(dt) {
@@ -50,6 +86,17 @@ export function makeViewer(view) {
         v -= Math.exp(-((d / (T.ring * .55)) ** 2)) * T.fovEat * dt;
       }
       mask[k] = clamp(v);
+    }
+    // 똑바로 보려는 자리(시선의 한가운데)부터 그림이 닳아요. 되돌아오지 않아요.
+    if (wear && dmg && present) {
+      const rr = T.wearR * short, cx = gx * SW, cy = gy * SH;
+      for (let j = 0; j < DH; j++) for (let i = 0; i < DW; i++) {
+        const px = fit.x + (i + .5) / DW * fit.w, py = fit.y + (j + .5) / DH * fit.h;
+        const g = Math.exp(-((Math.hypot(px - cx, py - cy) / rr) ** 2));
+        if (g < .02) continue;
+        const k = j * DW + i, nv = Math.min(1, dmg[k] + g * T.wear * dt);
+        if (nv > dmg[k]) { dmg[k] = nv; dmgDirty = true; }
+      }
     }
   }
 
@@ -147,18 +194,50 @@ export function makeViewer(view) {
       try { readFace(landmarker.detectForVideo(video, now)); } catch (_) { present = false; }
     }
     if (document.visibilityState !== 'visible') present = false;
-    step(dt); render(dt); raf = requestAnimationFrame(tick);
+    step(dt);
+    // 닳은 자리를 그림에 새겨요 (0.3초마다)
+    if (dmgDirty && now - lastCompose > 300) {
+      lastCompose = now; dmgDirty = false; compose(); buildBlurs();
+      if (onWear) onWear(encode(), level());
+    }
+    render(dt); raf = requestAnimationFrame(tick);
   }
+  const level = () => { if (!dmg) return 0; let s = 0; for (const v of dmg) s += v; return s / dmg.length; };
+  const encode = () => { const b = new Uint8Array(dmg.length); for (let k = 0; k < dmg.length; k++) b[k] = Math.round(dmg[k] * 255); let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
 
   return {
-    start(img) {
+    // opts.damage: 저장된 훼손({w, h, cells}), opts.wear: 이 사람이 볼 때 그림이 닳는지, opts.onWear(cells, level): 닳을 때마다
+    start(img, opts = {}) {
       W = img.naturalWidth || img.width; H = img.naturalHeight || img.height;
       const s = Math.min(1, 1400 / Math.max(W, H)); W = Math.round(W * s); H = Math.round(H * s);
-      src.width = W; src.height = H; sx.drawImage(img, 0, 0, W, H);
+      orig.width = W; orig.height = H; ox.drawImage(img, 0, 0, W, H);
+      src.width = W; src.height = H;
+      DW = DMG_W; DH = Math.max(8, Math.round(DMG_W * H / W)); dmc.width = DW; dmc.height = DH;
+      wear = !!opts.wear; onWear = opts.onWear || null; dmgDirty = false;
+      dmg = (opts.wear || opts.damage) ? new Float32Array(DW * DH) : null;
+      if (dmg && opts.damage) this.setDamage(opts.damage, true);
+      if (dmg) buildRuin();
+      compose();
       run = true; veil = 1; present = false; mode = 'ptr'; layout();
       last = performance.now(); cancelAnimationFrame(raf); raf = requestAnimationFrame(tick);
     },
+    // 다른 기기에서 저장된 훼손을 받아 합쳐요 (더 많이 닳은 쪽을 따라요)
+    setDamage(d, quiet) {
+      if (!dmg || !d || !d.cells) return;
+      let bin; try { bin = atob(d.cells); } catch (_) { return; }
+      if (d.w !== DW || d.h !== DH || bin.length !== dmg.length) return;
+      let changed = false;
+      for (let k = 0; k < dmg.length; k++) { const v = bin.charCodeAt(k) / 255; if (v > dmg[k]) { dmg[k] = v; changed = true; } }
+      if (changed && !quiet && run) { compose(); buildBlurs(); }
+    },
+    damage() { return dmg ? { w: DW, h: DH, cells: encode(), level: level() } : null; },
     useCamera, usePointer() { stopCamera(); mode = 'ptr'; present = false; },
     stop() { run = false; cancelAnimationFrame(raf); present = false; stopCamera(); mode = 'ptr'; },
   };
+}
+
+// 저장된 훼손 정도(0~1)를 계산해요
+export function damageLevel(d) {
+  if (!d || !d.cells) return 0;
+  try { const b = atob(d.cells); let s = 0; for (let k = 0; k < b.length; k++) s += b.charCodeAt(k); return s / (b.length * 255); } catch (_) { return 0; }
 }

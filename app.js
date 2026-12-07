@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY } from './config.js?v=2612071851';
-import { makeViewer } from './viewer.js?v=2612071851';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY } from './config.js?v=2612071857';
+import { makeViewer, damageLevel } from './viewer.js?v=2612071857';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -26,6 +26,7 @@ let people = {};        // id -> profile
 let friends = [];       // {other, status, mine(boolean: I requested)}
 let msgs = [];          // all messages I'm part of
 let reads = {};         // message_id -> { user_id: stage }
+let damage = {};        // message_id -> 그림이 닳은 정도 (letter_damage)
 let openId = null;      // friend whose chat is open
 let channel = null;
 
@@ -122,6 +123,11 @@ async function loadMessages() {
     const { data: r } = await sb.from('message_reads').select('*').in('message_id', ids.slice(i, i + 200));
     (r || []).forEach(x => { (reads[x.message_id] = reads[x.message_id] || {})[x.user_id] = x.stage; });
   }
+  const arts = msgs.filter(m => m.kind === 'art').map(m => m.id);
+  for (let i = 0; i < arts.length; i += 200) {
+    const { data: d } = await sb.from('letter_damage').select('*').in('message_id', arts.slice(i, i + 200));
+    (d || []).forEach(x => { damage[x.message_id] = x; });
+  }
 }
 function subscribe() {
   if (channel) sb.removeChannel(channel);
@@ -134,6 +140,13 @@ function subscribe() {
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'message_reads' }, p => {
       const x = p.new; if (x && x.message_id) { (reads[x.message_id] = reads[x.message_id] || {})[x.user_id] = x.stage; refresh(); }
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'letter_damage' }, p => {
+      const x = p.new; if (!x || !x.message_id) return;
+      damage[x.message_id] = x;
+      // 내가 보낸 편지를 열어 두었다면, 상대가 닳게 한 만큼 바로 보여요
+      if (cur && cur.id === x.message_id && cur.sender === me.id && !$('stage3').hidden) viewer.setDamage(x);
+      refresh();
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, async () => { await loadFriends(); refresh(); })
     .subscribe();
@@ -311,12 +324,14 @@ function renderChat(jump) {
     if (m.kind === 'art') {
       const b = el('button', 'env'); b.setAttribute('aria-label', `그림 편지 열기: ${m.title || '제목 없음'}`);
       b.append(el('div', 'flap'), el('div', 'sl', 'S'));
+      if (m.fragile) b.append(el('span', 'tag', '닳는 편지'));
       const body = el('div', 'body'); body.append(el('p', 't', m.title || '제목 없음'));
       const st = el('div', 'steps'); ['맥락', '설명', '그림'].forEach((n, i) => st.append(el('span', i < theirStage ? 'on' : '', n)));
       body.append(st); b.append(body); b.addEventListener('click', () => openLetter(m)); row.append(b);
     } else row.append(el('div', 'bub', m.body || ''));
     const meta = el('div', 'meta'); meta.append(el('span', null, hm(m.created_at)));
     if (mine) meta.append(el('span', null, m.kind === 'art' ? '· ' + STAGE[theirStage] : (theirStage ? '· 읽음' : '')));
+    if (m.kind === 'art') { const lv = Math.round(damageLevel(damage[m.id]) * 100); if (lv) meta.append(el('span', null, `· ${lv}% 지워짐`)); }
     if (mine) {
       const d2 = el('button', 'ghost', '지우기'); let armed = 0;
       d2.addEventListener('click', async () => {
@@ -364,13 +379,35 @@ async function go(n) {
   if (n === 1) $('rWords').querySelectorAll('span').forEach(s => { s.style.animation = 'none'; void s.offsetWidth; s.style.animation = ''; });
   markStage(cur, n + 1);
   if (n === 2) {
+    const receiving = cur.recipient === me.id, fragile = !!cur.fragile, wears = receiving && fragile;
+    const lv = Math.round(damageLevel(damage[cur.id]) * 100), base = '이 그림은 똑바로 보면 보이지 않아요. 곁눈으로만 볼 수 있어요.';
+    $('gateLead').textContent = !fragile ? base
+      : receiving ? base + ' 그리고 똑바로 보려 할수록 그 자리부터 그림이 지워지고, 다시 돌아오지 않아요.'
+      : (lv ? `받은 사람이 보려 한 만큼 ${lv}% 지워진 모습이에요. 원본은 이제 이 모습뿐이에요.` : '아직 아무도 닳게 하지 않은 그림이에요. 받은 사람이 똑바로 보려 할수록 지워져요.');
     $('gate').hidden = false; $('gate').style.opacity = 1; $('gateMsg').textContent = '그림을 불러오는 중…';
-    try { curImg = await loadImage(cur.image_path); viewer.start(curImg); $('gateMsg').textContent = ''; }
-    catch (_) { $('gateMsg').textContent = '그림을 불러오지 못했어요'; }
-  } else viewer.stop();
+    try {
+      curImg = await loadImage(cur.image_path);
+      viewer.start(curImg, fragile ? { damage: damage[cur.id], wear: wears, onWear: wears ? wearChanged : null } : {});
+      $('gateMsg').textContent = '';
+    } catch (_) { $('gateMsg').textContent = '그림을 불러오지 못했어요'; }
+  } else { await flushWear(); viewer.stop(); }
 }
+/* 그림의 훼손을 저장해요: 2초마다 한 번, 그리고 화면을 떠날 때 */
+let wearPending = null, wearTimer = 0, wearSaving = Promise.resolve();
+function wearChanged() { wearPending = cur; if (!wearTimer) wearTimer = setTimeout(flushWear, 2000); }
+async function flushWear() {
+  clearTimeout(wearTimer); wearTimer = 0;
+  const m = wearPending; wearPending = null;
+  const d = m && viewer.damage(); if (!d) return;
+  const row = { message_id: m.id, w: d.w, h: d.h, cells: d.cells, level: Math.min(1, d.level) };
+  damage[m.id] = { ...(damage[m.id] || {}), ...row };
+  wearSaving = wearSaving.then(() => sb.from('letter_damage').upsert(row)).catch(() => {});
+  await wearSaving;
+}
+addEventListener('pagehide', () => { flushWear(); });
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushWear(); });
 document.querySelectorAll('.rnext').forEach(b => b.addEventListener('click', () => go(+b.dataset.go)));
-$('rClose').addEventListener('click', () => { viewer.stop(); $('reader').hidden = true; renderChat(); });
+$('rClose').addEventListener('click', async () => { await flushWear(); viewer.stop(); $('reader').hidden = true; renderChat(); });
 function hint(msg) { const s = $('s3msg'); s.textContent = msg; s.style.opacity = 1; setTimeout(() => { if (s.textContent === msg) s.style.opacity = 0; }, 5000); }
 $('camBtn').addEventListener('click', async () => {
   if (!curImg) return;
@@ -406,12 +443,12 @@ $('cNext').addEventListener('click', async () => {
     const path = `${me.id}/${openId}/${crypto.randomUUID()}.jpg`;
     const up = await sb.storage.from('letters').upload(path, pic.blob, { contentType: 'image/jpeg' });
     if (up.error) throw up.error;
-    const { data, error } = await sb.from('messages').insert({ sender: me.id, recipient: openId, kind: 'art', title: $('title').value.trim(), context: $('ctx').value.trim(), words: $('words').value.trim(), image_path: path }).select().single();
+    const { data, error } = await sb.from('messages').insert({ sender: me.id, recipient: openId, kind: 'art', title: $('title').value.trim(), context: $('ctx').value.trim(), words: $('words').value.trim(), image_path: path, ...($('fragile').checked ? { fragile: true } : {}) }).select().single();
     if (error) { await sb.storage.from('letters').remove([path]); throw error; }
     if (!msgs.some(m => m.id === data.id)) msgs.push(data);
     notify(data.id);
     prev.stop(); $('compose').hidden = true;
-    ['title', 'ctx', 'words', 'heart'].forEach(i => { $(i).value = ''; }); pic = null; $('file').value = '';
+    ['title', 'ctx', 'words', 'heart'].forEach(i => { $(i).value = ''; }); pic = null; $('file').value = ''; $('fragile').checked = false;
     $('dropTxt').textContent = '그림이나 사진을 고르세요'; $('aiNote').textContent = '';
     renderChat(true); toast('편지를 보냈어요');
   } catch (_) { toast('보내지 못했어요. 잠시 뒤 다시 해 주세요.'); }
