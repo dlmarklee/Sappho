@@ -6,7 +6,7 @@ const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
 let toastT;
 const toast = m => { const t = $('toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3200); };
-const VIEWS = ['vSetup', 'vLogin', 'vHandle', 'vHome', 'vMe', 'vChat'];
+const VIEWS = ['vSetup', 'vLogin', 'vReset', 'vHandle', 'vHome', 'vMe', 'vChat'];
 const show = v => VIEWS.forEach(x => { $(x).hidden = x !== v; });
 const hm = t => new Date(t).toLocaleTimeString('ko-KR', { hour: 'numeric', minute: '2-digit' });
 const dayLabel = t => { const d = new Date(t), n = new Date(); if (d.toDateString() === n.toDateString()) return '오늘'; const y = new Date(n); y.setDate(n.getDate() - 1); if (d.toDateString() === y.toDateString()) return '어제'; return d.toLocaleDateString('ko-KR', { month: 'long', day: 'numeric', weekday: 'short' }); };
@@ -70,9 +70,17 @@ $('handleForm').addEventListener('submit', async e => {
   me = data; people[me.id] = me; await startApp();
 });
 
-let booted = false;
+let booted = false, recovering = /type=recovery/.test(location.hash);
+$('resetForm').addEventListener('submit', async e => {
+  e.preventDefault();
+  const { error } = await sb.auth.updateUser({ password: $('newPw').value });
+  if (error) { $('resetMsg').textContent = '바꾸지 못했어요: ' + error.message; return; }
+  recovering = false; history.replaceState(null, '', location.pathname); toast('비밀번호를 바꿨어요');
+  const { data: { user } } = await sb.auth.getUser(); afterLogin(user);
+});
 sb.auth.onAuthStateChange((event, session) => {
   if (event === 'SIGNED_OUT') { location.hash = ''; location.reload(); return; }
+  if (event === 'PASSWORD_RECOVERY') { recovering = true; show('vReset'); return; }
   if (session && !booted) { booted = true; setTimeout(() => afterLogin(session.user), 0); }
 });
 (async () => {
@@ -82,6 +90,7 @@ sb.auth.onAuthStateChange((event, session) => {
 })();
 
 async function afterLogin(user) {
+  if (recovering) { show('vReset'); return; }
   const { data } = await sb.from('profiles').select('*').eq('id', user.id).maybeSingle();
   if (!data) { show('vHandle'); return; }
   me = data; people[me.id] = me; await startApp();
@@ -215,6 +224,11 @@ $('saveName').addEventListener('click', async () => {
   const n = $('myName').value.trim(); if (!n) return;
   const { error } = await sb.from('profiles').update({ display_name: n }).eq('id', me.id);
   if (error) return toast('저장하지 못했어요'); me.display_name = n; toast('이름을 바꿨어요');
+});
+$('savePw').addEventListener('click', async () => {
+  const p = $('myPw').value; if (p.length < 6) return toast('비밀번호는 6자 이상이에요');
+  const { error } = await sb.auth.updateUser({ password: p });
+  if (error) return toast('바꾸지 못했어요'); $('myPw').value = ''; toast('비밀번호를 바꿨어요');
 });
 $('logout').addEventListener('click', async () => {
   try { const reg = await navigator.serviceWorker?.ready; const s = await reg?.pushManager.getSubscription(); if (s) { await sb.from('push_subscriptions').delete().eq('endpoint', s.endpoint); await s.unsubscribe(); } } catch (_) {}
