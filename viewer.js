@@ -5,8 +5,12 @@ const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 const T = {
   ring: .26, ringW: .13,       // 빛이 모이는 고리의 거리와 폭 (화면 짧은 변 대비)
   holeCam: 1.24, holePtr: .62, // 시선 주변 어두운 원의 크기
-  blur: [[6, 1.9], [14, 1.5], [30, 1.15]],
-  core: .35, reveal: 2.4, decay: .07, decayStill: .4, fovEat: 2.5,
+  // 흐림: [줄이는 배율, 시선에서 닿는 거리]. 배율이 클수록 더 뭉개져요
+  blur: [[11, 1.9], [22, 1.5], [40, 1.15]],
+  base: 64,       // 그 밖의 모든 곳: 형체만 겨우 남을 만큼 뭉갠 그림 (선명한 그림은 어디에도 나오지 않아요)
+  dim: .22,       // 화면 전체를 늘 이만큼 어둡게
+  hide: .93,      // 비껴 보지 않은 곳을 덮는 어둠의 진하기
+  core: .35, reveal: 1.7, decay: .07, decayStill: .55, fovEat: 2.5,
   wear: .55,      // 똑바로 볼 때 그림이 닳는 빠르기 (1초에 중심이 55%씩)
   wearR: .14,     // 닳는 자리의 크기 (화면 짧은 변 대비)
 };
@@ -20,7 +24,7 @@ export function makeViewer(view) {
   const dmc = document.createElement('canvas'), dmx = dmc.getContext('2d');
   const tmp = document.createElement('canvas'), tx = tmp.getContext('2d');
   const mc = document.createElement('canvas'), mx = mc.getContext('2d');
-  let W = 1, H = 1, SW = 1, SH = 1, dpr = 1, fit = { x: 0, y: 0, w: 0, h: 0 }, blurs = [];
+  let W = 1, H = 1, SW = 1, SH = 1, dpr = 1, fit = { x: 0, y: 0, w: 0, h: 0 }, blurs = [], baseBlur = null;
   const MW = 40; let MH = 40, mask = new Float32Array(MW * MH);
   let mode = 'ptr', gx = .5, gy = .5, pgx = .5, pgy = .5, motion = 0, present = false, eyeJolt = 0, veil = 1;
   let run = false, last = 0, raf = 0;
@@ -63,15 +67,19 @@ export function makeViewer(view) {
     MH = Math.max(8, Math.round(MW * SH / SW)); mask = new Float32Array(MW * MH); mc.width = MW; mc.height = MH;
   }
   function buildBlurs() {
-    blurs = T.blur.map(([f, reach]) => {
+    baseBlur = blurAt(T.base);
+    blurs = T.blur.map(([f, reach]) => ({ c: blurAt(f), reach }));
+  }
+  function blurAt(f) {
+    {
       const sm = document.createElement('canvas'), sc = sm.getContext('2d');
       sm.width = Math.max(2, Math.round(SW / f)); sm.height = Math.max(2, Math.round(SH / f));
       sc.fillStyle = '#000'; sc.fillRect(0, 0, sm.width, sm.height);
       sc.drawImage(src, fit.x / f, fit.y / f, fit.w / f, fit.h / f);
       const big = document.createElement('canvas'), bc = big.getContext('2d'); big.width = SW; big.height = SH;
       bc.imageSmoothingQuality = 'high'; bc.drawImage(sm, 0, 0, SW, SH);
-      return { c: big, reach };
-    });
+      return big;
+    }
   }
 
   function step(dt) {
@@ -108,7 +116,7 @@ export function makeViewer(view) {
     }
     veil += ((present ? 0 : 1) - veil) * clamp(dt * (present ? 2.5 : 1.5));
     vx.setTransform(dpr, 0, 0, dpr, 0, 0); vx.globalCompositeOperation = 'source-over';
-    vx.fillStyle = '#000'; vx.fillRect(0, 0, SW, SH); vx.drawImage(src, fit.x, fit.y, fit.w, fit.h);
+    vx.drawImage(baseBlur, 0, 0, SW, SH);
     const r = Math.min(SW, SH) * (mode === 'cam' ? T.holeCam : T.holePtr), px = gx * SW, py = gy * SH;
     for (const b of blurs) {
       const rr = r * b.reach;
@@ -125,7 +133,8 @@ export function makeViewer(view) {
     // 재빨리 비껴 볼 때 드러난 곳만 남고, 나머지는 다시 어두워져요
     const id = mx.createImageData(MW, MH);
     for (let k = 0; k < mask.length; k++) id.data[k * 4 + 3] = Math.round((1 - mask[k]) * 255);
-    mx.putImageData(id, 0, 0); vx.imageSmoothingEnabled = true; vx.globalAlpha = .88; vx.drawImage(mc, 0, 0, SW, SH); vx.globalAlpha = 1;
+    mx.putImageData(id, 0, 0); vx.imageSmoothingEnabled = true; vx.globalAlpha = T.hide; vx.drawImage(mc, 0, 0, SW, SH); vx.globalAlpha = 1;
+    vx.fillStyle = `rgba(0,0,0,${T.dim})`; vx.fillRect(0, 0, SW, SH);
     if (veil > .003) { vx.fillStyle = `rgba(0,0,0,${veil})`; vx.fillRect(0, 0, SW, SH); }
   }
 
