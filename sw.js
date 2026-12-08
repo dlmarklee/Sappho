@@ -7,8 +7,10 @@ const SHELL = 'sappho-shell-v1';
 self.addEventListener('fetch', e => {
   const r = e.request;
   if (r.method !== 'GET' || r.mode !== 'navigate') return;
-  e.respondWith(fetch(r).then(res => { const c = res.clone(); caches.open(SHELL).then(x => x.put('./', c)); return res; })
-    .catch(() => caches.match('./')));
+  const shell = new URL('./', self.registration.scope).href, path = r.url.split('#')[0].split('?')[0];
+  const isShell = path === shell || path === shell + 'index.html'; // 링크 편지(letter.html)는 첫 화면 캐시에 넣지 않아요
+  e.respondWith(fetch(r).then(res => { if (isShell && res.ok) { const c = res.clone(); caches.open(SHELL).then(x => x.put('./', c)); } return res; })
+    .catch(() => isShell ? caches.match('./') : Response.error()));
 });
 
 self.addEventListener('push', e => {
