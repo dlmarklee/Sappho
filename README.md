@@ -56,6 +56,7 @@ Sappho는 잘 그린 그림을 요구하지 않습니다. 서툰 그림 한 장�
    - `0002_grants.sql`: 앱이 표를 쓸 수 있게 허락해요. 빼먹으면 `permission denied for table` 오류가 나요.
    - `0003_damage.sql`: '닳는 편지'(보려 할수록 원본이 지워지는 옵션)를 위한 거예요.
    - `0004_self_chat.sql`: 나와의 채팅에서 나에게 보낼 수 있게 해요. 빼먹으면 나에게 보낼 때 `new row violates row-level security policy for table "messages"` 오류가 나요.
+   - `0005_letter_links.sql`: 링크로 보내기를 위한 거예요. 가입하지 않은 사람이 링크 하나로 편지를 열 수 있게 해요.
 4. `drop`이 들어 있는 파일을 실행하면 "destructive operations" 경고가 떠요. 지우는 건 데이터가 아니라 규칙이고 바로 다시 만들어지니 그대로 실행해도 돼요.
 
 ### 2. 로그인 설정
@@ -87,9 +88,10 @@ supabase secrets set \
 
 supabase functions deploy notify --no-verify-jwt
 supabase functions deploy draft --no-verify-jwt
+supabase functions deploy letter --no-verify-jwt
 ```
-- CLI가 어렵다면 대시보드 **Edge Functions → Deploy a new function → Via Editor**에서 `notify`, `draft` 이름으로 각 `index.ts`를 붙여 넣고, **Edge Functions → Secrets**에 위 값들을 넣어도 돼요.
-- **두 함수 모두 'Verify JWT with legacy secret'을 꺼 주세요.** 새 방식 키(`sb_publishable_…`)를 쓰는 프로젝트에서는 이게 켜져 있으면 로그인한 사람의 요청도 401로 막혀요. 두 함수 모두 안에서 로그인한 사람인지 직접 확인하니까 꺼도 안전해요.
+- CLI가 어렵다면 대시보드 **Edge Functions → Deploy a new function → Via Editor**에서 `notify`, `draft`, `letter` 이름으로 각 `index.ts`를 붙여 넣고, **Edge Functions → Secrets**에 위 값들을 넣어도 돼요.
+- **세 함수 모두 'Verify JWT with legacy secret'을 꺼 주세요.** 새 방식 키(`sb_publishable_…`)를 쓰는 프로젝트에서는 이게 켜져 있으면 로그인한 사람의 요청도 401로 막혀요. `notify`와 `draft`는 안에서 로그인한 사람인지 직접 확인하고, `letter`는 원래 로그인 없이 링크의 열쇠로만 열리는 함수라 꺼야 동작해요.
 - 함수 코드를 고친 뒤에는 Supabase에 **다시 올려야** 반영돼요. GitHub에 올리는 것만으로는 바뀌지 않아요.
 
 **AI 초안 (`draft`)에 대해**
@@ -122,11 +124,14 @@ export const VAPID_PUBLIC_KEY = 'BP...';
 2. 오른쪽 위 사람 모양 버튼으로 상대 아이디를 넣어 친구 요청을 보내요. 상대가 받아 주면 대화방이 열려요.
 3. 대화방 왼쪽 아래 봉투 버튼으로 그림 편지를 써요. **맥락**(그림, 제목, 그리게 된 이야기) → **설명**(속마음을 적고 Claude와 초안 쓰기, 작품 설명 고쳐 쓰기) → **그림**(받는 사람이 볼 화면 미리보기, 닳는 편지 선택) 순서예요.
 4. 받은 사람은 봉투를 눌러 맥락, 설명, 그림 순으로 열어요. 보낸 사람은 상대가 어디까지 열었는지 볼 수 있어요.
-5. 홈 화면 대화 맨 위의 **나와의 채팅**에서는 친구 없이 나에게 남길 수 있어요. 읽음 표시와 알림은 없어요. 나에게 닳는 편지를 보내면 내가 볼수록 내 그림이 지워져요.
+5. **링크로 보내기**: 내가 보낸 그림 편지 아래의 **링크로 보내기**를 누르면 그 편지 하나만 여는 링크가 생겨요. 카톡 등으로 보내면 받는 사람은 가입하지 않고 링크만으로 맥락, 설명, 그림 순서로 열어요. 상대가 Sappho를 쓰지 않는다면 **나와의 채팅**에 편지를 쓰고 링크로 보내면 돼요. 링크로 어디까지 열었는지는 편지 아래에 보이고, **링크 거두기**를 누르면 그 링크는 더 이상 열리지 않아요. 닳는 편지는 링크로 연 사람이 볼수록 닳아요.
+6. 홈 화면 대화 맨 위의 **나와의 채팅**에서는 친구 없이 나에게 남길 수 있어요. 읽음 표시와 알림은 없어요. 나에게 쓴 닳는 편지는 앱에서 내가 볼 때는 닳지 않고, 링크로 받은 사람이 볼 때만 닳아요.
 
 ## 알아 둘 것
 - 친구 요청은 상대가 받아 줘야 이어져요. 모르는 사람은 아이디를 알아도 메시지를 보낼 수 없어요.
 - 그림은 비공개 저장소에 두 사람만 열 수 있게 저장돼요. 대화방의 **지우기**를 누르면 그림 파일도 함께 지워져요.
+- 링크는 열쇠를 아는 누구나 열 수 있어요. 받은 사람이 다른 사람에게 넘기면 그 사람도 열 수 있으니, 필요 없어지면 **링크 거두기**를 눌러 주세요. 열쇠는 주소의 `#` 뒤에 있어서 GitHub 서버 기록에는 남지 않아요.
+- 카카오톡 안에서 링크를 열면 카메라가 막힐 수 있어요. 그림 화면에 '다른 브라우저로 열기' 버튼이 나오고, 손가락으로 보기는 그대로 돼요.
 - 카메라 영상은 기기 안에서만 눈의 방향을 읽는 데 쓰이고 어디로도 보내지 않아요.
 - AI 초안을 쓸 때마다 Anthropic API 요금이 내 계정에 청구돼요. 편지 한 통에 보통 몇 원에서 몇십 원 수준이에요.
 - AI 초안을 쓸 때 보낸 그림과 속마음은 Anthropic API로 전달돼 초안을 쓰는 데만 쓰이고, Sappho는 속마음을 어디에도 저장하지 않아요.
@@ -137,6 +142,8 @@ export const VAPID_PUBLIC_KEY = 'BP...';
 | `permission denied for table` | `0002_grants.sql`을 실행했는지 |
 | 나에게 보낼 때 `row-level security policy for table "messages"` | `0004_self_chat.sql`을 실행했는지 |
 | "초안을 받지 못했어요" | `draft` 함수를 올렸는지, Verify JWT를 껐는지, Secrets에 `ANTHROPIC_API_KEY`가 있는지. 자세한 이유는 **Edge Functions → draft → Logs**에 있어요 |
+| "링크를 쓰려면 … 0005_letter_links.sql" | `0005_letter_links.sql`을 실행했는지 |
+| 링크를 열면 "지금은 편지를 열 수 없어요" | `letter` 함수를 올렸는지, Verify JWT를 껐는지. **Edge Functions → letter → Logs** |
 | "이 계정은 AI 초안을 쓸 수 없게 되어 있어요" | `DRAFT_ALLOWED_EMAILS`에 가입한 이메일이 정확히 들어 있는지 |
 | 알림이 안 와요 | `notify` 함수의 Verify JWT, 그 기기에서 **내 정보 → 알림 켜기**를 했는지, 폰 설정의 알림 허용 |
 | GitHub에 올렸는데 앱이 그대로예요 | 1~2분 뒤 앱을 완전히 껐다 켜기. 그래도 그대로면 `index.html`과 `app.js`의 `?v=` 숫자를 올려요 |

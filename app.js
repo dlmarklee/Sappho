@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY } from './config.js?v=2612072340';
-import { makeViewer, damageLevel } from './viewer.js?v=2612072340';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY } from './config.js?v=2612082300';
+import { makeViewer, damageLevel } from './viewer.js?v=2612082300';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -27,6 +27,7 @@ let friends = [];       // {other, status, mine(boolean: I requested)}
 let msgs = [];          // all messages I'm part of
 let reads = {};         // message_id -> { user_id: stage }
 let damage = {};        // message_id -> 그림이 닳은 정도 (letter_damage)
+let links = {};         // message_id -> 링크로 보낸 편지 (letter_links, 내가 보낸 것만)
 let openId = null;      // friend whose chat is open
 let channel = null;
 
@@ -128,6 +129,8 @@ async function loadMessages() {
     const { data: d } = await sb.from('letter_damage').select('*').in('message_id', arts.slice(i, i + 200));
     (d || []).forEach(x => { damage[x.message_id] = x; });
   }
+  const { data: ls } = await sb.from('letter_links').select('*');
+  links = {}; (ls || []).forEach(x => { links[x.message_id] = x; });
 }
 function subscribe() {
   if (channel) sb.removeChannel(channel);
@@ -146,6 +149,11 @@ function subscribe() {
       damage[x.message_id] = x;
       // 내가 보낸 편지를 열어 두었다면, 상대가 닳게 한 만큼 바로 보여요
       if (cur && cur.id === x.message_id && cur.sender === me.id && !$('stage3').hidden) { viewer.setDamage(x); showMeter(Math.round(damageLevel(x) * 100)); }
+      refresh();
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'letter_links' }, p => {
+      if (p.eventType === 'DELETE') { if (p.old?.message_id) delete links[p.old.message_id]; }
+      else if (p.new?.message_id) links[p.new.message_id] = p.new;
       refresh();
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, async () => { await loadFriends(); refresh(); })
@@ -343,6 +351,22 @@ function renderChat(jump) {
     const meta = el('div', 'meta'); meta.append(el('span', null, hm(m.created_at)));
     if (mine && !self) meta.append(el('span', null, m.kind === 'art' ? '· ' + STAGE[theirStage] : (theirStage ? '· 읽음' : '')));
     if (m.kind === 'art') { const lv = Math.round(damageLevel(damage[m.id]) * 100); if (lv) meta.append(el('span', null, `· ${lv}% 지워짐`)); }
+    if (mine && m.kind === 'art') {
+      const lk = links[m.id];
+      if (lk) meta.append(el('span', null, '· 링크: ' + (lk.opened_at ? STAGE[lk.stage] : '아직 열지 않았어요')));
+      const sh = el('button', 'ghost', lk ? '링크 보내기' : '링크로 보내기');
+      sh.addEventListener('click', () => shareLink(m));
+      meta.append(sh);
+      if (lk) {
+        const cut = el('button', 'ghost', '링크 거두기'); let armed = 0;
+        cut.addEventListener('click', async () => {
+          if (Date.now() - armed > 3000) { armed = Date.now(); cut.textContent = '정말 거둘까요?'; setTimeout(() => { cut.textContent = '링크 거두기'; }, 3000); return; }
+          const { error } = await sb.from('letter_links').delete().eq('message_id', m.id);
+          if (error) return toast('거두지 못했어요'); delete links[m.id]; renderChat(); toast('링크를 거두었어요. 이제 그 링크로는 열 수 없어요');
+        });
+        meta.append(cut);
+      }
+    }
     if (mine) {
       const d2 = el('button', 'ghost', '지우기'); let armed = 0;
       d2.addEventListener('click', async () => {
@@ -357,6 +381,28 @@ function renderChat(jump) {
   });
   if (jump || atBottom) th.scrollTop = th.scrollHeight;
 }
+/* ---------- 링크로 보내기: 가입하지 않은 사람도 링크로 이 편지 하나만 열어요 ---------- */
+function newKey() { const b = crypto.getRandomValues(new Uint8Array(24)); return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+const linkUrl = k => new URL('letter.html', location.href).href.split('#')[0] + '#' + k;
+async function shareLink(m) {
+  let lk = links[m.id];
+  if (!lk) {
+    const { data, error } = await sb.from('letter_links').insert({ message_id: m.id, key: newKey() }).select().single();
+    if (error) {
+      const t = String(error.message || error.code || '');
+      return toast(/letter_links/.test(t) ? '링크를 쓰려면 Supabase에서 0005_letter_links.sql을 먼저 실행해 주세요.' : '링크를 만들지 못했어요: ' + t);
+    }
+    lk = links[m.id] = data; renderChat();
+  }
+  const url = linkUrl(lk.key);
+  if (navigator.share) {
+    try { await navigator.share({ title: 'Sappho', text: '그림 편지 한 통을 보내요.', url }); return; }
+    catch (e) { if (e?.name === 'AbortError') return; }
+  }
+  try { await navigator.clipboard.writeText(url); toast('링크를 복사했어요. 카톡에 붙여 넣어 보내세요'); }
+  catch (_) { prompt('이 링크를 복사해서 보내세요', url); }
+}
+
 $('send').addEventListener('click', sendText);
 $('txt').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); sendText(); } });
 $('txt').addEventListener('input', e => { const t = e.target; t.style.height = 'auto'; t.style.height = Math.min(140, t.scrollHeight) + 'px'; });
@@ -390,7 +436,7 @@ async function go(n) {
   if (n === 1) $('rWords').querySelectorAll('span').forEach(s => { s.style.animation = 'none'; void s.offsetWidth; s.style.animation = ''; });
   markStage(cur, n + 1);
   if (n === 2) {
-    const receiving = cur.recipient === me.id, fragile = !!cur.fragile, wears = receiving && fragile;
+    const receiving = cur.recipient === me.id && cur.sender !== me.id, fragile = !!cur.fragile, wears = receiving && fragile;
     const lv = Math.round(damageLevel(damage[cur.id]) * 100), base = '이 그림은 똑바로 보면 보이지 않아요. 곁눈으로만 볼 수 있어요.';
     $('gateLead').textContent = !fragile ? base
       : receiving ? base + ' 그리고 똑바로 보려 할수록 그 자리부터 그림이 지워지고, 다시 돌아오지 않아요.'

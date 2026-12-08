@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Sappho · 그림 편지</title>
+<meta name="description" content="그림 편지 한 통이 도착했어요. 맥락, 설명, 그림 순서로 열어 보세요.">
+<meta property="og:title" content="그림 편지 한 통이 도착했어요">
+<meta property="og:description" content="Sappho · 맥락, 설명, 그림 순서로 세 번에 나눠 열어요">
+<meta property="og:image" content="icons/icon-512.png">
+<meta name="robots" content="noindex">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#120d0f">
+<link rel="icon" href="icons/icon-192.png">
+<link href="https://fonts.googleapis.com/css2?family=Gowun+Batang:wght@400;700&family=Gowun+Dodum&family=Nanum+Pen+Script&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:#120d0f;color:#efe3dd;font:16px/1.6 "Gowun Dodum",system-ui,sans-serif;overflow:hidden;-webkit-tap-highlight-color:transparent}
+button{font:inherit;color:inherit;cursor:pointer}
+:focus-visible{outline:2px solid #e0625a;outline-offset:2px}
+[hidden]{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.pill{min-height:44px;padding:0 18px;border-radius:999px;border:1px solid #3d3033;background:transparent;color:#efe3dd;display:inline-flex;align-items:center;justify-content:center;gap:6px;text-decoration:none}
+.pill.go{background:#9e2a2b;border-color:#9e2a2b;color:#fff8f3}
+.sheet{position:fixed;inset:0;display:flex;flex-direction:column}
+.shead{display:flex;align-items:center;justify-content:space-between;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;border-bottom:1px solid #2e2427;gap:8px}
+.from{font-size:13px;color:#a8949a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.brand{font:italic 400 22px/1 "Gowun Batang",serif;margin:0}
+.tabs{display:flex;gap:6px}
+.tabs span{font-size:13px;padding:3px 10px;border-radius:999px;border:1px solid #3d3033;color:#a8949a;white-space:nowrap}
+.tabs span.on{background:#efe3dd;color:#120d0f;border-color:#efe3dd}
+.rbody{flex:1;position:relative;overflow:hidden}
+.rpage{position:absolute;inset:0;overflow-y:auto;padding:clamp(28px,8vh,80px) 22px 30px;display:flex;flex-direction:column;align-items:center}
+.rpage .in{max-width:560px;width:100%}
+.rtitle{font:400 clamp(44px,12vw,72px)/1.05 "Nanum Pen Script",cursive;margin:0 0 22px;overflow-wrap:anywhere}
+.rctx{white-space:pre-wrap;color:#cdbdb6;font-size:17px;line-height:1.8}
+.rwords{font:400 19px/2 "Gowun Batang",serif;white-space:pre-wrap}
+.rwords span{display:block;opacity:0;transform:translateY(6px);animation:rise 1.4s forwards}
+@keyframes rise{to{opacity:1;transform:none}}
+.rnext{margin-top:34px;align-self:center}
+#stage3{position:absolute;inset:0;background:#000}
+#rView{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#gate{position:absolute;inset:0;display:grid;place-items:center;padding:24px;background:#000;transition:opacity 1s;overflow-y:auto}
+#gate .in{max-width:340px;text-align:center;display:flex;flex-direction:column;gap:10px}
+#gate p{color:#a8949a;font-size:15px;margin:0 0 8px}
+#kakao{border:1px solid #3d3033;border-radius:12px;padding:12px;font-size:14px;color:#cdbdb6;text-align:left}
+#kakao b{color:#efe3dd}
+#wearMeter{position:absolute;left:50%;top:12px;transform:translateX(-50%);font-size:13px;color:#e8d6cf;background:rgba(158,42,43,.55);padding:4px 12px;border-radius:999px;pointer-events:none;white-space:nowrap}
+#s3msg{position:absolute;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom));text-align:center;color:#8a7f7b;font-size:14px;pointer-events:none;transition:opacity 1.2s;padding:0 20px}
+.center{position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center}
+.center .in{max-width:340px;display:flex;flex-direction:column;gap:12px;align-items:center}
+.seal{width:64px;height:64px;border-radius:50%;background:#9e2a2b;display:grid;place-items:center;color:#fff8f3;font:700 22px "Gowun Batang",serif;box-shadow:0 3px 0 #5e1a1b}
+.center h1{font:700 24px "Gowun Batang",serif;margin:0}
+.center p{color:#a8949a;margin:0}
+.foot{font-size:13px;color:#7a6c6f;margin-top:40px;text-align:center}
+.foot a{color:#a8949a}
+</style>
+</head>
+<body>
+
+<section class="center" id="vWait"><div class="in"><div class="seal">S</div><p id="waitMsg">편지를 여는 중…</p></div></section>
+
+<section class="center" id="vGone" hidden><div class="in"><div class="seal">S</div><h1>이 편지는 열 수 없어요</h1>
+  <p id="goneMsg">보낸 사람이 링크를 거두었거나, 주소가 잘못되었어요.</p></div></section>
+
+<section class="sheet" id="reader" hidden aria-label="그림 편지 읽기">
+  <div class="shead"><span class="brand">Sappho</span><div class="tabs" id="rTabs"><span>맥락</span><span>설명</span><span>그림</span></div><span class="from" id="rFrom"></span></div>
+  <div class="rbody">
+    <div class="rpage" id="r0"><div class="in"><h2 class="rtitle" id="rTitle"></h2><div class="rctx" id="rCtx"></div></div><button class="pill rnext" data-go="1">작품 설명 읽기</button></div>
+    <div class="rpage" id="r1" hidden><div class="in"><div class="rwords" id="rWords"></div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="pill rnext" data-go="0">맥락 다시 읽기</button><button class="pill rnext" data-go="2">그림 보기 · 곁눈으로만</button></div></div>
+    <div id="stage3" hidden>
+      <canvas id="rView" aria-label="곁눈으로만 보이는 그림"></canvas>
+      <div id="gate"><div class="in">
+        <p id="gateLead">이 그림은 똑바로 보면 보이지 않아요. 곁눈으로만 볼 수 있어요.</p>
+        <p>카메라로 눈의 방향을 읽어요. 영상은 이 기기 안에서만 쓰이고 저장하거나 보내지 않아요.</p>
+        <div id="kakao" hidden><b>카카오톡 안에서 열었어요.</b> 여기서는 카메라가 열리지 않을 수 있어요. 카메라로 보려면 다른 브라우저로 열어 주세요.
+          <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px"><a class="pill" id="extBtn" href="#">다른 브라우저로 열기</a><span id="extHint" style="font-size:13px;color:#8a7f7b">안 되면 오른쪽 위(아이폰은 오른쪽 아래) ⋮ 메뉴에서 '다른 브라우저로 열기'를 눌러 주세요.</span></div></div>
+        <button class="pill" id="camBtn">카메라로 보기</button><button class="pill" id="ptrBtn">손가락으로 보기</button>
+        <button class="pill" data-go="1" id="backWords">작품 설명으로 돌아가기</button>
+        <p id="gateMsg" style="margin:6px 0 0;font-size:13px"></p></div></div>
+      <div id="s3msg"></div>
+      <div id="wearMeter" hidden></div>
+    </div>
+  </div>
+</section>
+
+<script type="module" src="letter.js?v=2612082300"></script>
+</body>
+</html>
