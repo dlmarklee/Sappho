@@ -1,7 +1,7 @@
 // 링크로 여는 편지: 가입하지 않은 사람이 링크 하나로 그림 편지를 세 번에 나눠 열어요.
 // 주소의 # 뒤가 열쇠예요. # 뒤는 서버로 보내지지 않아서 GitHub 기록에도 남지 않아요.
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=2612082320';
-import { makeViewer, damageLevel } from './viewer.js?v=2612082320';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=2612082325';
+import { makeViewer, damageLevel } from './viewer.js?v=2612082325';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
