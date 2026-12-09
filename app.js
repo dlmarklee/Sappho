@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY } from './config.js?v=2612091900';
-import { makeViewer, damageLevel } from './viewer.js?v=2612100030';
+import { makeViewer, damageLevel } from './viewer.js?v=2612100130';
 import { openCollage } from './collage.js?v=2612092350';
 
 const $ = id => document.getElementById(id);
