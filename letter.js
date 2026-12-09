@@ -1,4 +1,4 @@
-// 링크로 여는 편지: 가입하지 않은 사람이 링크 하나로 그림 편지를 세 번에 나눠 열어요.
+// 링크로 여는 편지: 가입하지 않은 사람이 링크 하나로 장면 편지를 세 번에 나눠 열어요.
 // 주소의 # 뒤가 열쇠예요. # 뒤는 서버로 보내지지 않아서 GitHub 기록에도 남지 않아요.
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=2612091900';
 import { makeViewer, damageLevel } from './viewer.js?v=2612091900';
@@ -27,7 +27,7 @@ function gone(msg) { $('vWait').hidden = true; $('reader').hidden = true; $('vGo
   $('rCtx').textContent = L.context || '';
   $('rFrom').textContent = L.from ? `${L.from}님의 편지` : '';
   (L.words || '').split('\n').forEach((line, i) => { const s = el('span', null, line || ' '); s.style.animationDelay = (i * .9) + 's'; $('rWords').append(s); });
-  document.title = `Sappho · ${L.from ? L.from + '님의 ' : ''}그림 편지`;
+  document.title = `Sappho · ${L.from ? L.from + '님의 ' : ''}장면 편지`;
   $('vWait').hidden = true; $('reader').hidden = false;
   go(0);
 })();
@@ -42,16 +42,16 @@ async function go(n) {
   clearTimeout(nameBtnT); $('toName').hidden = true;
   if (n === 3) showName();
   if (n !== 2) { await flushWear(); viewer.stop(); return; }
-  const base = '이 그림은 똑바로 보면 보이지 않아요. 곁눈으로만 볼 수 있어요.';
-  $('gateLead').textContent = L.fragile ? base + ' 그리고 똑바로 보려 할수록 그 자리부터 그림이 지워지고, 다시 돌아오지 않아요. 보낸 사람에게도 지워진 모습만 남아요.' : base;
+  const base = '이 장면은 똑바로 보면 보이지 않아요. 곁눈으로만 볼 수 있어요.';
+  $('gateLead').textContent = L.fragile ? base + ' 그리고 똑바로 보려 할수록 그 자리부터 장면이 지워지고, 다시 돌아오지 않아요. 보낸 사람에게도 지워진 모습만 남아요.' : base;
   $('kakao').hidden = !inKakao;
-  $('gate').hidden = false; $('gateMsg').textContent = '그림을 불러오는 중…';
+  $('gate').hidden = false; $('gateMsg').textContent = '장면을 불러오는 중…';
   try {
     img = img || await loadImage();
     viewer.start(img, L.fragile ? { damage: L.damage, wear: true, onWear: wearChanged } : {});
     showMeter(L.fragile ? Math.round(damageLevel(L.damage) * 100) : null);
     $('gateMsg').textContent = '';
-  } catch (_) { $('gateMsg').textContent = '그림을 불러오지 못했어요. 페이지를 새로 고쳐 주세요.'; }
+  } catch (_) { $('gateMsg').textContent = '장면을 불러오지 못했어요. 페이지를 새로 고쳐 주세요.'; }
 }
 document.querySelectorAll('[data-go]').forEach(b => b.addEventListener('click', () => go(+b.dataset.go)));
 
@@ -75,22 +75,22 @@ async function flushWear(leaving = false) {
 addEventListener('pagehide', () => { flushWear(true); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushWear(true); });
 
-/* 이름: 그림이 무엇인지는 받는 사람이 정해요. 그림을 열고 잠시 바라본 뒤에야 이름 짓기로 넘어가요. */
+/* 이름: 장면이 무엇인지는 받는 사람이 정해요. 장면을 열고 잠시 바라본 뒤에야 이름 짓기로 넘어가요. */
 let nameBtnT = 0;
 new MutationObserver(() => { if ($('gate').hidden && !$('stage3').hidden) { clearTimeout(nameBtnT); nameBtnT = setTimeout(() => { if (!$('stage3').hidden) $('toName').hidden = false; }, 6000); } }).observe($('gate'), { attributes: true, attributeFilter: ['hidden'] });
 function showName() {
   const nm = L.named || L.title || '';
-  $('rTitle').textContent = nm || '이름 없는 그림'; $('rTitle').classList.toggle('wait', !nm);
-  $('rBy').textContent = L.named ? '내가 지은 이름' : nm ? '' : '이 그림의 이름은 마지막에 당신이 지어요';
+  $('rTitle').textContent = nm || '이름 없는 장면'; $('rTitle').classList.toggle('wait', !nm);
+  $('rBy').textContent = L.named ? '내가 지은 이름' : nm ? '' : '이 장면의 이름은 마지막에 당신이 지어요';
   $('nameForm').hidden = !!L.named; $('nameDone').hidden = !L.named;
   $('replyOr').hidden = !!L.named; if (L.named) $('joinBox').hidden = true;
-  if (L.named) { $('nameShown').textContent = L.named; $('nameNote').textContent = '당신이 지은 이름이에요. 이제 이 그림은 이 이름으로 불려요.'; }
+  if (L.named) { $('nameShown').textContent = L.named; $('nameNote').textContent = '당신이 지은 이름이에요. 이제 이 장면은 이 이름으로 불려요.'; }
 }
 $('nameBtn').addEventListener('click', async () => {
   const v = $('nameIn').value.trim(); if (!v) { $('nameIn').focus(); return; }
   const btn = $('nameBtn'), label = btn.textContent; btn.disabled = true; $('nameErr').textContent = ''; btn.textContent = '전하는 중…';
   try { const r = await call({ action: 'name', name: v }); L.named = r.named || v; showName(); }
-  catch (e) { $('nameErr').textContent = (e.message === 'not_seen' ? '그림을 먼저 봐 주세요.' : e.message === 'already_named' ? '이미 이름이 지어진 그림이에요.' : '이름을 전하지 못했어요. 잠시 뒤 다시 눌러 주세요.'); }
+  catch (e) { $('nameErr').textContent = (e.message === 'not_seen' ? '장면을 먼저 봐 주세요.' : e.message === 'already_named' ? '이미 이름이 지어진 장면이에요.' : '이름을 전하지 못했어요. 잠시 뒤 다시 눌러 주세요.'); }
   finally { btn.disabled = false; btn.textContent = label; }
 });
 
@@ -102,13 +102,13 @@ $('camBtn').addEventListener('click', async () => {
 });
 $('ptrBtn').addEventListener('click', () => { if (!img) return; viewer.usePointer(); $('gate').hidden = true; hint('누른 곳은 보이지 않아요. 누른 채로 움직이면 그 바깥이 잠깐 보여요.'); });
 
-/* 그림으로 답하기: 링크로는 답할 수 없어서, 누르면 앱 가입을 안내해요 */
+/* 장면으로 답하기: 링크로는 답할 수 없어서, 누르면 앱 가입을 안내해요 */
 $('replyBtn').addEventListener('click', () => {
   const who = L.from ? `${L.from}님` : '보낸 사람', h = L.from_handle ? ` (아이디 @${L.from_handle})` : '';
   $('joinTxt').innerHTML = '';
   $('joinTxt').append(
-    document.createTextNode('카톡 링크로는 그림을 보낼 수 없어요. Sappho에 가입한 뒤'), el('br'),
-    document.createTextNode(`${who}${h}을 친구로 추가하면 그림 편지로 답할 수 있어요.`), el('br'),
+    document.createTextNode('카톡 링크로는 장면을 보낼 수 없어요. Sappho에 가입한 뒤'), el('br'),
+    document.createTextNode(`${who}${h}을 친구로 추가하면 장면 편지로 답할 수 있어요.`), el('br'),
     document.createTextNode('이 편지는 이 링크로 언제든 다시 열 수 있어요.'));
   $('replyOr').hidden = true; $('joinBox').hidden = false; $('joinBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
 });

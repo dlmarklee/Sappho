@@ -1,7 +1,7 @@
 {
   "name": "Sappho",
   "short_name": "Sappho",
-  "description": "말하지 않으면 아파요. 그림과 말을 세 번에 나눠 건네는 메신저.",
+  "description": "말하지 않으면 아파요. 장면과 말을 세 번에 나눠 건네는 메신저.",
   "lang": "ko",
   "start_url": "./",
   "scope": "./",
