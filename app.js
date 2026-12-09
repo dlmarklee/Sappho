@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY } from './config.js?v=2612091900';
-import { makeViewer, damageLevel } from './viewer.js?v=2612091900';
+import { makeViewer, damageLevel } from './viewer.js?v=2612100030';
 import { openCollage } from './collage.js?v=2612092350';
 
 const $ = id => document.getElementById(id);
@@ -425,9 +425,9 @@ async function go(n) {
   if (n === 3) showName();
   if (n === 2) {
     const receiving = cur.recipient === me.id && cur.sender !== me.id, fragile = !!cur.fragile, wears = receiving && fragile;
-    const lv = Math.round(damageLevel(damage[cur.id]) * 100), base = '이 장면은 똑바로 보면 보이지 않아요. 곁눈으로만 볼 수 있어요.';
-    $('gateLead').textContent = !fragile ? base
-      : receiving ? base + ' 그리고 똑바로 보려 할수록 그 자리부터 장면이 지워지고, 다시 돌아오지 않아요.'
+    const lv = Math.round(damageLevel(damage[cur.id]) * 100);
+    $('gateWear').hidden = !fragile;
+    $('gateWear').textContent = !fragile ? '' : receiving ? '닳는 편지예요. 똑바로 보려 할수록 그 자리부터 지워지고, 다시 돌아오지 않아요.'
       : (lv ? `받은 사람이 보려 한 만큼 ${lv}% 지워진 모습이에요. 원본은 이제 이 모습뿐이에요.` : '아직 아무도 닳게 하지 않은 장면이에요. 받은 사람이 똑바로 보려 할수록 지워져요.');
     $('gate').hidden = false; $('gate').style.opacity = 1; $('gateMsg').textContent = '장면을 불러오는 중…';
     try {
@@ -463,10 +463,10 @@ $('rClose').addEventListener('click', async () => { await flushWear(); viewer.st
 function hint(msg) { const s = $('s3msg'); s.textContent = msg; s.style.opacity = 1; setTimeout(() => { if (s.textContent === msg) s.style.opacity = 0; }, 5000); }
 $('camBtn').addEventListener('click', async () => {
   if (!curImg) return;
-  try { await viewer.useCamera(m => { $('gateMsg').textContent = m; }); $('gate').hidden = true; hint('화면 가운데를 잠깐 바라봐 주세요. 그다음엔 곁눈으로만.'); }
+  try { await viewer.useCamera(m => { $('gateMsg').textContent = m; }); $('gate').hidden = true; hint('화면 가운데를 잠깐 바라봐 주세요. 그다음엔 곁눈으로 둘러보세요.'); }
   catch (_) { $('gateMsg').textContent = '카메라를 열 수 없었어요. 손가락으로 볼 수 있어요.'; }
 });
-$('ptrBtn').addEventListener('click', () => { if (!curImg) return; viewer.usePointer(); $('gate').hidden = true; hint('누른 곳은 보이지 않아요. 누른 채로 움직이면 그 바깥이 잠깐 보여요.'); });
+$('ptrBtn').addEventListener('click', () => { if (!curImg) return; viewer.usePointer(); $('gate').hidden = true; hint('누른 자리는 가려져요. 누른 채로 움직이면 그 둘레가 보여요.'); });
 /* ---------- 이름: 장면이 무엇인지는 받는 사람이 정해요 ---------- */
 let nameBtnT = 0;
 // 장면을 열고 잠시 바라본 뒤에야 이름 짓기로 넘어갈 수 있어요

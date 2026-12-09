@@ -1,7 +1,7 @@
 // 링크로 여는 편지: 가입하지 않은 사람이 링크 하나로 장면 편지를 세 번에 나눠 열어요.
 // 주소의 # 뒤가 열쇠예요. # 뒤는 서버로 보내지지 않아서 GitHub 기록에도 남지 않아요.
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=2612091900';
-import { makeViewer, damageLevel } from './viewer.js?v=2612091900';
+import { makeViewer, damageLevel } from './viewer.js?v=2612100030';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -42,8 +42,8 @@ async function go(n) {
   clearTimeout(nameBtnT); $('toName').hidden = true;
   if (n === 3) showName();
   if (n !== 2) { await flushWear(); viewer.stop(); return; }
-  const base = '이 장면은 똑바로 보면 보이지 않아요. 곁눈으로만 볼 수 있어요.';
-  $('gateLead').textContent = L.fragile ? base + ' 그리고 똑바로 보려 할수록 그 자리부터 장면이 지워지고, 다시 돌아오지 않아요. 보낸 사람에게도 지워진 모습만 남아요.' : base;
+  $('gateWear').hidden = !L.fragile;
+  $('gateWear').textContent = L.fragile ? '닳는 편지예요. 똑바로 보려 할수록 그 자리부터 지워지고, 다시 돌아오지 않아요. 보낸 사람에게도 지워진 모습만 남아요.' : '';
   $('kakao').hidden = !inKakao;
   $('gate').hidden = false; $('gateMsg').textContent = '장면을 불러오는 중…';
   try {
@@ -97,10 +97,10 @@ $('nameBtn').addEventListener('click', async () => {
 function hint(msg) { const s = $('s3msg'); s.textContent = msg; s.style.opacity = 1; setTimeout(() => { if (s.textContent === msg) s.style.opacity = 0; }, 5000); }
 $('camBtn').addEventListener('click', async () => {
   if (!img) return;
-  try { await viewer.useCamera(m => { $('gateMsg').textContent = m; }); $('gate').hidden = true; hint('화면 가운데를 잠깐 바라봐 주세요. 그다음엔 곁눈으로만.'); }
+  try { await viewer.useCamera(m => { $('gateMsg').textContent = m; }); $('gate').hidden = true; hint('화면 가운데를 잠깐 바라봐 주세요. 그다음엔 곁눈으로 둘러보세요.'); }
   catch (_) { $('gateMsg').textContent = inKakao ? '카카오톡 안에서는 카메라를 열 수 없었어요. 위의 "다른 브라우저로 열기"를 눌러 주세요. 손가락으로도 볼 수 있어요.' : '카메라를 열 수 없었어요. 손가락으로 볼 수 있어요.'; }
 });
-$('ptrBtn').addEventListener('click', () => { if (!img) return; viewer.usePointer(); $('gate').hidden = true; hint('누른 곳은 보이지 않아요. 누른 채로 움직이면 그 바깥이 잠깐 보여요.'); });
+$('ptrBtn').addEventListener('click', () => { if (!img) return; viewer.usePointer(); $('gate').hidden = true; hint('누른 자리는 가려져요. 누른 채로 움직이면 그 둘레가 보여요.'); });
 
 /* 장면으로 답하기: 링크로는 답할 수 없어서, 누르면 앱 가입을 안내해요 */
 $('replyBtn').addEventListener('click', () => {
