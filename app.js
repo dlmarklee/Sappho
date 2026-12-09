@@ -612,14 +612,15 @@ $('artBtn').addEventListener('click', () => {
 
 /* 링크 */
 function newKey() { const b = crypto.getRandomValues(new Uint8Array(24)); return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
+const SHARE_TEXT = '그림 편지 한 통이 도착했어요. 이 그림의 이름을 지어 주세요.';
 const linkUrl = k => new URL('letter.html', location.href).href.split('#')[0] + '#' + k;
 async function shareUrl(url) {
   if (navigator.share) {
-    try { await navigator.share({ title: 'Sappho', text: '그림 편지 한 통을 보내요.', url }); return; }
+    try { await navigator.share({ title: 'Sappho', text: SHARE_TEXT, url }); return; }
     catch (e) { if (e?.name === 'AbortError') return; }
   }
-  try { await navigator.clipboard.writeText(url); toast('링크를 복사했어요. 카톡에 붙여 넣어 보내세요'); }
-  catch (_) { prompt('이 링크를 복사해서 보내세요', url); }
+  try { await navigator.clipboard.writeText(`${SHARE_TEXT}\n${url}`); toast('문구와 링크를 복사했어요. 카톡에 붙여 넣어 보내세요'); }
+  catch (_) { prompt('이 문구와 링크를 복사해서 보내세요', `${SHARE_TEXT}\n${url}`); }
 }
 
 /* ---------- 편지 쓰기: 보관함에 저장하거나, 고쳐서 바로 보내기 ---------- */
