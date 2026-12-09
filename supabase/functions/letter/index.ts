@@ -3,7 +3,9 @@
 //   { key, action: "open" }                       편지와 잠깐 쓸 수 있는 그림 주소
 //   { key, action: "stage", stage }               몇 단계까지 열었는지 (줄어들지 않아요)
 //   { key, action: "wear", w, h, cells }          닳는 편지가 닳은 자리 (줄어들지 않아요)
+//   { key, action: "name", name }                 그림까지 본 사람이 그림의 이름을 지어요 (한 번만)
 import { createClient } from "npm:@supabase/supabase-js@2.119.2";
+import webpush from "npm:web-push@3.6.7";
 
 const cors = {
   "Access-Control-Allow-Origin": "*",
@@ -23,6 +25,24 @@ function serviceKey(): string {
   } catch (_) { return ""; }
 }
 
+// 보낸 사람의 기기로 알림 (알림 설정이 없으면 조용히 넘어가요)
+// deno-lint-ignore no-explicit-any
+async function tellSender(admin: any, userId: string, body: string) {
+  const pub = Deno.env.get("VAPID_PUBLIC_KEY"), priv = Deno.env.get("VAPID_PRIVATE_KEY");
+  if (!pub || !priv) return;
+  const { data: subs } = await admin.from("push_subscriptions").select("*").eq("user_id", userId);
+  if (!subs?.length) return;
+  webpush.setVapidDetails(Deno.env.get("VAPID_SUBJECT") ?? "mailto:sappho@example.com", pub, priv);
+  const payload = JSON.stringify({ title: "Sappho", body, url: "./#box", tag: "sappho-named" });
+  await Promise.all(subs.map(async (s: { endpoint: string; p256dh: string; auth: string }) => {
+    try { await webpush.sendNotification({ endpoint: s.endpoint, keys: { p256dh: s.p256dh, auth: s.auth } }, payload); }
+    catch (e) {
+      const code = (e as { statusCode?: number }).statusCode;
+      if (code === 404 || code === 410) await admin.from("push_subscriptions").delete().eq("endpoint", s.endpoint);
+    }
+  }));
+}
+
 const b64ToBytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
 const bytesToB64 = (b: Uint8Array) => { let s = ""; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
 
@@ -38,7 +58,7 @@ Deno.serve(async (req) => {
     const { data: link } = await admin.from("letter_links").select("*").eq("key", key).maybeSingle();
     if (!link) return json({ error: "gone" }, 404);
     const { data: m } = await admin.from("messages")
-      .select("id,sender,kind,title,context,words,image_path,fragile,created_at")
+      .select("id,sender,kind,title,context,words,image_path,fragile,created_at,named,named_at")
       .eq("id", link.message_id).maybeSingle();
     if (!m || m.kind !== "art") return json({ error: "gone" }, 404);
 
@@ -53,7 +73,7 @@ Deno.serve(async (req) => {
       if (!link.opened_at) await admin.from("letter_links").update({ opened_at: new Date().toISOString() }).eq("message_id", m.id);
       return json({
         from: from?.display_name ?? "",
-        title: m.title ?? "", context: m.context ?? "", words: m.words ?? "",
+        title: m.title ?? "", named: m.named ?? null, context: m.context ?? "", words: m.words ?? "",
         fragile: !!m.fragile, created_at: m.created_at,
         image: signed?.data?.signedUrl ?? null,
         damage: dmg ?? null, stage: link.stage,
@@ -83,6 +103,20 @@ Deno.serve(async (req) => {
       const { error } = await admin.from("letter_damage").upsert({ message_id: m.id, w, h, cells: bytesToB64(next), level });
       if (error) return json({ error: error.message }, 500);
       return json({ level });
+    }
+
+    if (action === "name") {
+      const name = String(body.name ?? "").trim();
+      if (name.length < 1 || name.length > 60) return json({ error: "bad_name" }, 400);
+      if (link.stage < 3) return json({ error: "not_seen" }, 400);
+      if (m.named) return json({ error: "already_named" }, 409);
+      // 동시에 두 번 눌러도 처음 이름만 남게: 아직 이름이 없을 때만 저장해요
+      const { data: done, error } = await admin.from("messages").update({ named: name, named_at: new Date().toISOString() })
+        .eq("id", m.id).is("named", null).select("named").maybeSingle();
+      if (error) return json({ error: error.message }, 500);
+      if (!done) return json({ error: "already_named" }, 409);
+      await tellSender(admin, m.sender, `링크로 보낸 그림에 이름이 생겼어요 · ${name}`).catch(() => {});
+      return json({ named: name });
     }
 
     return json({ error: "action" }, 400);

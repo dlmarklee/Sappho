@@ -1,5 +1,6 @@
 // 새 편지가 오면 받는 사람의 기기로 푸시 알림을 보내요.
 // 앱이 메시지를 저장한 직후 { message_id } 를 담아 이 함수를 불러요.
+// 받는 사람이 그림에 이름을 지으면 { message_id, named: true } 로 불러서, 이번엔 보낸 사람에게 알려요.
 import { createClient } from "npm:@supabase/supabase-js@2.119.2";
 import webpush from "npm:web-push@3.6.7";
 
@@ -29,12 +30,14 @@ Deno.serve(async (req) => {
     const { data: { user } } = await admin.auth.getUser(jwt);
     if (!user) return json({ error: "unauthorized" }, 401);
 
-    const { message_id } = await req.json();
-    const { data: m } = await admin.from("messages").select("id,sender,recipient,kind,body,title").eq("id", message_id).single();
-    if (!m || m.sender !== user.id) return json({ error: "forbidden" }, 403);
+    const { message_id, named = false } = await req.json();
+    const { data: m } = await admin.from("messages").select("id,sender,recipient,kind,body,title,named").eq("id", message_id).single();
+    if (!m) return json({ error: "forbidden" }, 403);
+    if (named ? (m.recipient !== user.id || !m.named) : m.sender !== user.id) return json({ error: "forbidden" }, 403);
+    const fromId = named ? m.recipient : m.sender, toId = named ? m.sender : m.recipient;
 
-    const { data: from } = await admin.from("profiles").select("display_name").eq("id", m.sender).single();
-    const { data: subs } = await admin.from("push_subscriptions").select("*").eq("user_id", m.recipient);
+    const { data: from } = await admin.from("profiles").select("display_name").eq("id", fromId).single();
+    const { data: subs } = await admin.from("push_subscriptions").select("*").eq("user_id", toId);
     if (!subs?.length) return json({ sent: 0 });
 
     webpush.setVapidDetails(
@@ -43,10 +46,10 @@ Deno.serve(async (req) => {
       Deno.env.get("VAPID_PRIVATE_KEY")!,
     );
     const name = from?.display_name ?? "누군가";
-    const body = m.kind === "art"
-      ? `그림 편지 한 통이 도착했어요${m.title ? ` · ${m.title}` : ""}`
+    const body = named ? `그림에 이름을 지어 주었어요 · ${m.named}`
+      : m.kind === "art" ? "그림 편지 한 통이 도착했어요"
       : String(m.body ?? "").slice(0, 120);
-    const payload = JSON.stringify({ title: name, body, url: `./#chat-${m.sender}`, tag: `sappho-${m.sender}` });
+    const payload = JSON.stringify({ title: name, body, url: `./#chat-${fromId}`, tag: `sappho-${fromId}` });
 
     let sent = 0;
     await Promise.all(subs.map(async (s) => {
