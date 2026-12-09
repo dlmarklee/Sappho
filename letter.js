@@ -83,6 +83,7 @@ function showName() {
   $('rTitle').textContent = nm || '이름 없는 그림'; $('rTitle').classList.toggle('wait', !nm);
   $('rBy').textContent = L.named ? '내가 지은 이름' : nm ? '' : '이 그림의 이름은 마지막에 당신이 지어요';
   $('nameForm').hidden = !!L.named; $('nameDone').hidden = !L.named;
+  $('replyOr').hidden = !!L.named; if (L.named) $('joinBox').hidden = true;
   if (L.named) { $('nameShown').textContent = L.named; $('nameNote').textContent = '당신이 지은 이름이에요. 이제 이 그림은 이 이름으로 불려요.'; }
 }
 $('nameBtn').addEventListener('click', async () => {

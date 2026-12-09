@@ -100,7 +100,7 @@ button{font:inherit;color:inherit;cursor:pointer}
     <div class="rpage" id="r3" hidden><div class="in" style="text-align:center">
       <div id="nameForm" hidden>
         <p class="nameq">이 그림에 이름을 지어 주세요</p>
-        <p class="namehint">보낸 사람은 그림을 그리기만 했어요. 이 그림이 무엇인지 정하는 일은 당신에게 맡겼어요.<br>한 번 지은 이름은 바꿀 수 없어요.</p>
+        <p class="namehint">보낸 사람은 그림을 그리기만 했어요. 이 그림이 무엇인지 정하는 일은 당신에게 맡겼어요.<br>한 번 지은 이름은 바꿀 수 없고, 이름을 지으면 그림으로는 답할 수 없어요.</p>
         <input class="namein" id="nameIn" maxlength="60" autocomplete="off" placeholder="이 그림의 이름" aria-label="그림의 이름">
         <div style="margin-top:28px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="pill rnext" data-go="2" style="margin:0">그림 다시 보기</button><button class="pill rnext" id="nameBtn" style="margin:0">이 이름으로 부르기</button></div>
         <p class="namehint" id="nameErr" style="margin-top:14px" role="status"></p>
@@ -111,8 +111,8 @@ button{font:inherit;color:inherit;cursor:pointer}
         <button class="pill rnext" data-go="2" style="margin:0">그림 다시 보기</button>
       </div>
       <div id="replyOr" class="or">
-        <p class="namehint">이름이 잘 떠오르지 않거나 정말 모르겠다면,<br>이름 대신 그림이나 사진으로 답해도 괜찮아요.</p>
-        <button class="pill" id="replyBtn">나도 그림으로 답하기</button>
+        <p class="namehint">어떤 제목을 붙여야 할지 정말 모르겠다면<br>그림으로 답변해 보세요.<br><small>이름과 그림 중 하나로만 답할 수 있어요.</small></p>
+        <button class="pill" id="replyBtn">그림으로 답하기</button>
       </div>
       <div id="joinBox" class="or" hidden>
         <p class="nameq">그림으로 답하려면</p>
@@ -123,6 +123,6 @@ button{font:inherit;color:inherit;cursor:pointer}
   </div>
 </section>
 
-<script type="module" src="letter.js?v=2612092300"></script>
+<script type="module" src="letter.js?v=2612092350"></script>
 </body>
 </html>

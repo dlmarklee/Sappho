@@ -1,7 +1,7 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY } from './config.js?v=2612091900';
 import { makeViewer, damageLevel } from './viewer.js?v=2612091900';
-import { openCollage } from './collage.js?v=2612092330';
+import { openCollage } from './collage.js?v=2612092350';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -475,41 +475,47 @@ function showName() {
   if (!cur) return;
   const receiving = cur.recipient === me.id && cur.sender !== me.id, nm = nameOf(cur);
   const other = people[receiving ? cur.sender : cur.recipient]?.display_name || '';
+  const replied = repliesTo(cur).length > 0;
   $('rTitle').textContent = nm || '이름 없는 그림'; $('rTitle').classList.toggle('wait', !nm);
   $('rBy').textContent = cur.reply_to ? '' : cur.named ? (receiving ? '내가 지은 이름' : `${other ? other + '님이' : '받는 사람이'} 지은 이름`)
-    : nm ? '' : receiving ? '이 그림의 이름은 마지막에 당신이 지어요' : '이름은 받는 사람이 지어요';
-  const canName = receiving && !cur.named;
-  $('nameForm').hidden = !canName; $('nameDone').hidden = canName;
+    : replied ? (receiving ? '이 그림에는 그림으로 답했어요' : `${other ? other + '님이' : '받는 사람이'} 그림으로 답했어요`)
+    : nm ? '' : receiving ? '이 그림에는 마지막에 이름이나 그림으로 답해요' : '받는 사람이 이름이나 그림으로 답해요';
+  // 이름과 그림 답장은 둘 중 하나만: 그림으로 답했으면 이름 칸은 아예 보이지 않아요
+  const canName = receiving && !cur.named && !replied;
+  $('nameForm').hidden = !canName; $('nameDone').hidden = canName || (replied && !cur.named);
   if (!canName) {
-    $('nameShown').textContent = cur.named || '아직 이름이 없어요';
+    $('nameShown').textContent = cur.named || '아직 답이 없어요';
     $('nameShown').classList.toggle('wait', !cur.named);
     $('nameNote').textContent = cur.named ? `${receiving ? '내가' : (other ? other + '님이' : '받는 사람이')} ${shortWhen(cur.named_at || cur.created_at)}에 지은 이름이에요. 이제 이 그림은 이 이름으로 불려요.`
       : cur.sender === me.id && cur.recipient === me.id ? '나와의 채팅에서는 이름을 짓지 않아요. 링크나 대화방으로 보내면 받는 사람이 지어요.'
-      : '받는 사람이 그림을 보고 이름을 지어 주면 여기에 남아요.';
+      : '받는 사람이 그림을 보고 이름이나 그림으로 답하면 여기에 남아요.';
   }
   showReplyState();
 }
-/* ---------- 그림으로 답하기: 받은 사람도 그림을 건네요 ---------- */
+/* ---------- 그림으로 답하기: 이름 대신 그림으로. 둘 중 하나만 할 수 있어요 ---------- */
 function repliesTo(m) { return m ? msgs.filter(x => x.reply_to === m.id && x.kind === 'art') : []; }
 function showReplyState() {
   if (!cur) return;
   const receiving = cur.recipient === me.id && cur.sender !== me.id, self = cur.sender === me.id && cur.recipient === me.id;
   const list = repliesTo(cur), box2 = $('replyList'); box2.textContent = '';
   const other = people[receiving ? cur.sender : cur.recipient]?.display_name || '';
-  $('replyOr').hidden = self || !!cur.reply_to || cur.recipient == null || (!receiving && !list.length);
-  $('replyBtn').hidden = !receiving;
-  $('replyBtn').textContent = list.length ? '그림 한 장 더 건네기' : '나도 그림으로 답하기';
+  // 이름을 지었으면 그림으로는 답하지 않아요. 보낸 사람에게는 받은 그림 답장만 보여요.
+  $('replyOr').hidden = self || !!cur.reply_to || cur.recipient == null || !!cur.named || (!receiving && !list.length);
+  $('replyBtn').hidden = !receiving || list.length > 0;
+  $('replyBtn').textContent = '그림으로 답하기';
   $('replyLead').innerHTML = receiving
-    ? (list.length ? `그림 ${list.length}장으로 답했어요.` : `이름이 잘 떠오르지 않거나 정말 모르겠다면,<br>이름 대신 ${other ? other + '님께 ' : ''}그림이나 사진으로 답해도 괜찮아요.`)
-    : `${other ? other + '님이' : '받는 사람이'} 그림으로 답했어요.`;
+    ? (list.length ? '이 그림에는 그림으로 답했어요.' : '어떤 제목을 붙여야 할지 정말 모르겠다면<br>그림으로 답변해 보세요.<br><small>이름과 그림 중 하나로만 답할 수 있어요.</small>')
+    : `${other ? other + '님이' : '받는 사람이'} 이름 대신 그림으로 답했어요.`;
   list.forEach(r => {
-    const b = el('button', null, `${nameOf(r) || '이름 없는 그림'} · ${shortWhen(r.created_at)}`);
+    const b = el('button', null, `답장 그림 열기 · ${shortWhen(r.created_at)}`);
     b.addEventListener('click', async () => { await flushWear(); viewer.stop(); openLetter(r); });
     box2.append(b);
   });
 }
 $('replyBtn').addEventListener('click', async () => {
   if (!cur || cur.reply_to) return;
+  if (cur.named) return toast('이름으로 답한 그림에는 그림으로 답할 수 없어요');
+  if (repliesTo(cur).length) return toast('이미 그림으로 답했어요');
   const to = cur.sender, replyTo = cur;
   if (!friends.some(f => f.other === to && f.status === 'accepted')) return toast('친구 사이일 때만 그림으로 답할 수 있어요');
   await flushWear(); viewer.stop(); $('reader').hidden = true;
@@ -522,7 +528,7 @@ $('nameBtn').addEventListener('click', async () => {
   btn.disabled = false;
   if (error) {
     const e = String(error.message || '');
-    return toast(/not_seen/.test(e) ? '그림을 먼저 봐 주세요' : /is_reply/.test(e) ? '답장으로 온 그림에는 이름을 짓지 않아요' : /already_named/.test(e) ? '이미 이름이 지어진 그림이에요' : /name_letter|function/i.test(e) ? '이름 짓기를 쓰려면 Supabase에서 0006_naming.sql을 먼저 실행해 주세요.' : '이름을 짓지 못했어요');
+    return toast(/not_seen/.test(e) ? '그림을 먼저 봐 주세요' : /is_reply/.test(e) ? '답장으로 온 그림에는 이름을 짓지 않아요' : /replied/.test(e) ? '이미 그림으로 답한 그림이에요' : /already_named/.test(e) ? '이미 이름이 지어진 그림이에요' : /name_letter|function/i.test(e) ? '이름 짓기를 쓰려면 Supabase에서 0006_naming.sql을 먼저 실행해 주세요.' : '이름을 짓지 못했어요');
   }
   cur = { ...cur, named: data || v, named_at: new Date().toISOString() };
   msgs = msgs.map(m => m.id === cur.id ? { ...m, named: cur.named, named_at: cur.named_at } : m);
@@ -760,6 +766,7 @@ $('cNext').addEventListener('click', async () => {
     if (made.length) sb.storage.from('letters').remove(made).catch(() => {});
     const m = String(err?.message || err?.error || err || '');
     if (/reply_to/i.test(m)) toast('그림으로 답하기를 쓰려면 Supabase에서 0007_reply.sql을 먼저 실행해 주세요.');
+    else if (cm.replyTo && /row-level security|duplicate|unique/i.test(m)) toast('이미 이름이나 그림으로 답한 편지예요.');
     else if (/public\.letters|"letters"|letter_id|letter_links|"recipient"/i.test(m)) toast('보관함과 링크를 쓰려면 Supabase에서 0005_letter_box.sql을 먼저 실행해 주세요.');
     else if (/fragile/i.test(m)) toast('닳는 편지를 쓰려면 Supabase에서 0003_damage.sql을 먼저 실행해 주세요. 체크를 끄면 바로 보낼 수 있어요.');
     else toast('잘 되지 않았어요: ' + (m || '알 수 없는 오류'));
