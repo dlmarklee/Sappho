@@ -612,7 +612,7 @@ $('artBtn').addEventListener('click', () => {
 
 /* 링크 */
 function newKey() { const b = crypto.getRandomValues(new Uint8Array(24)); return btoa(String.fromCharCode(...b)).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); }
-const SHARE_TEXT = '그림 편지 한 통이 도착했어요. 이 그림의 이름을 지어 주세요.';
+const SHARE_TEXT = '그림 편지 한 통을 보내요. 이 그림의 이름을 지어 주세요.';
 const linkUrl = k => new URL('letter.html', location.href).href.split('#')[0] + '#' + k;
 async function shareUrl(url) {
   if (navigator.share) {
