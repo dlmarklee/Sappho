@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<title>Sappho · 그림 편지</title>
-<meta name="description" content="그림 편지 한 통을 보내요. 이 그림의 이름을 지어 주세요.">
-<meta property="og:title" content="그림 편지 한 통을 보내요">
-<meta property="og:description" content="이 그림의 이름을 지어 주세요.">
+<title>Sappho · 장면 편지</title>
+<meta name="description" content="장면 편지 한 통을 보내요. 이 장면의 이름을 지어 주세요.">
+<meta property="og:title" content="장면 편지 한 통을 보내요">
+<meta property="og:description" content="이 장면의 이름을 지어 주세요.">
 <meta property="og:image" content="https://dlmarklee.github.io/Sappho/icons/icon-512.png">
 <meta name="robots" content="noindex">
 <meta name="referrer" content="no-referrer">
@@ -77,16 +77,16 @@ button{font:inherit;color:inherit;cursor:pointer}
 <section class="center" id="vGone" hidden><div class="in"><div class="seal">S</div><h1>이 편지는 열 수 없어요</h1>
   <p id="goneMsg">보낸 사람이 링크를 거두었거나, 주소가 잘못되었어요.</p></div></section>
 
-<section class="sheet" id="reader" hidden aria-label="그림 편지 읽기">
-  <div class="shead"><span class="brand">Sappho</span><div class="tabs" id="rTabs"><span>맥락</span><span>설명</span><span>그림</span><span>답</span></div><span class="from" id="rFrom"></span></div>
+<section class="sheet" id="reader" hidden aria-label="장면 편지 읽기">
+  <div class="shead"><span class="brand">Sappho</span><div class="tabs" id="rTabs"><span>맥락</span><span>설명</span><span>장면</span><span>답</span></div><span class="from" id="rFrom"></span></div>
   <div class="rbody">
     <div class="rpage" id="r0"><div class="in"><h2 class="rtitle" id="rTitle"></h2><p class="rby" id="rBy"></p><div class="rctx" id="rCtx"></div></div><button class="pill rnext" data-go="1">작품 설명 읽기</button></div>
     <div class="rpage" id="r1" hidden><div class="in"><div class="rwords" id="rWords"></div></div>
-      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="pill rnext" data-go="0">맥락 다시 읽기</button><button class="pill rnext" data-go="2">그림 보기 · 곁눈으로만</button></div></div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="pill rnext" data-go="0">맥락 다시 읽기</button><button class="pill rnext" data-go="2">장면 보기 · 곁눈으로만</button></div></div>
     <div id="stage3" hidden>
-      <canvas id="rView" aria-label="곁눈으로만 보이는 그림"></canvas>
+      <canvas id="rView" aria-label="곁눈으로만 보이는 장면"></canvas>
       <div id="gate"><div class="in">
-        <p id="gateLead">이 그림은 똑바로 보면 보이지 않아요. 곁눈으로만 볼 수 있어요.</p>
+        <p id="gateLead">이 장면은 똑바로 보면 보이지 않아요. 곁눈으로만 볼 수 있어요.</p>
         <p>카메라로 눈의 방향을 읽어요. 영상은 이 기기 안에서만 쓰이고 저장하거나 보내지 않아요.</p>
         <div id="kakao" hidden><b>카카오톡 안에서 열었어요.</b> 여기서는 카메라가 열리지 않을 수 있어요. 카메라로 보려면 다른 브라우저로 열어 주세요.
           <div style="margin-top:10px;display:flex;flex-direction:column;gap:8px"><a class="pill" id="extBtn" href="#">다른 브라우저로 열기</a><span id="extHint" style="font-size:13px;color:#8a7f7b">안 되면 오른쪽 위(아이폰은 오른쪽 아래) ⋮ 메뉴에서 '다른 브라우저로 열기'를 눌러 주세요.</span></div></div>
@@ -99,23 +99,23 @@ button{font:inherit;color:inherit;cursor:pointer}
     </div>
     <div class="rpage" id="r3" hidden><div class="in" style="text-align:center">
       <div id="nameForm" hidden>
-        <p class="nameq">이 그림에 이름을 지어 주세요</p>
-        <p class="namehint">보낸 사람은 그림을 그리기만 했어요. 이 그림이 무엇인지 정하는 일은 당신에게 맡겼어요.<br>한 번 지은 이름은 바꿀 수 없고, 이름을 지으면 그림으로는 답할 수 없어요.</p>
-        <input class="namein" id="nameIn" maxlength="60" autocomplete="off" placeholder="이 그림의 이름" aria-label="그림의 이름">
-        <div style="margin-top:28px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="pill rnext" data-go="2" style="margin:0">그림 다시 보기</button><button class="pill rnext" id="nameBtn" style="margin:0">이 이름으로 부르기</button></div>
+        <p class="nameq">이 장면에 이름을 지어 주세요</p>
+        <p class="namehint">보낸 사람은 장면을 건네기만 했어요. 이 장면이 무엇인지 정하는 일은 당신에게 맡겼어요.<br>한 번 지은 이름은 바꿀 수 없고, 이름을 지으면 장면으로는 답할 수 없어요.</p>
+        <input class="namein" id="nameIn" maxlength="60" autocomplete="off" placeholder="이 장면의 이름" aria-label="장면의 이름">
+        <div style="margin-top:28px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="pill rnext" data-go="2" style="margin:0">장면 다시 보기</button><button class="pill rnext" id="nameBtn" style="margin:0">이 이름으로 부르기</button></div>
         <p class="namehint" id="nameErr" style="margin-top:14px" role="status"></p>
       </div>
       <div id="nameDone" hidden>
         <p class="nameshown" id="nameShown"></p>
         <p class="namehint" id="nameNote"></p>
-        <button class="pill rnext" data-go="2" style="margin:0">그림 다시 보기</button>
+        <button class="pill rnext" data-go="2" style="margin:0">장면 다시 보기</button>
       </div>
       <div id="replyOr" class="or">
-        <p class="namehint">어떤 제목을 붙여야 할지 정말 모르겠다면<br>그림으로 답변해 보세요.<br><small>이름과 그림 중 하나로만 답할 수 있어요.</small></p>
-        <button class="pill" id="replyBtn">그림으로 답하기</button>
+        <p class="namehint">어떤 제목을 붙여야 할지 정말 모르겠다면<br>장면으로 답변해 보세요.<br><small>이름과 장면 중 하나로만 답할 수 있어요.</small></p>
+        <button class="pill" id="replyBtn">장면으로 답하기</button>
       </div>
       <div id="joinBox" class="or" hidden>
-        <p class="nameq">그림으로 답하려면</p>
+        <p class="nameq">장면으로 답하려면</p>
         <p class="namehint" id="joinTxt"></p>
         <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="pill" id="joinBack">닫기</button><a class="pill go" id="joinGo" href="./" target="_blank" rel="noopener">Sappho 가입하기</a></div>
       </div>
@@ -123,6 +123,6 @@ button{font:inherit;color:inherit;cursor:pointer}
   </div>
 </section>
 
-<script type="module" src="letter.js?v=2612092350"></script>
+<script type="module" src="letter.js?v=2612100000"></script>
 </body>
 </html>

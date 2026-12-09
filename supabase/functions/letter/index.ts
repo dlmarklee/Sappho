@@ -1,9 +1,9 @@
-// 링크로 여는 편지: 로그인하지 않은 사람이 링크의 열쇠(key)로 그림 편지 하나만 열어요.
+// 링크로 여는 편지: 로그인하지 않은 사람이 링크의 열쇠(key)로 장면 편지 하나만 열어요.
 // 열쇠가 맞으면 그 편지 하나만 건네고, 다른 편지나 사람 정보는 절대 내주지 않아요.
-//   { key, action: "open" }                       편지와 잠깐 쓸 수 있는 그림 주소
+//   { key, action: "open" }                       편지와 잠깐 쓸 수 있는 장면 주소
 //   { key, action: "stage", stage }               몇 단계까지 열었는지 (줄어들지 않아요)
 //   { key, action: "wear", w, h, cells }          닳는 편지가 닳은 자리 (줄어들지 않아요)
-//   { key, action: "name", name }                 그림까지 본 사람이 그림의 이름을 지어요 (한 번만)
+//   { key, action: "name", name }                 장면까지 본 사람이 장면의 이름을 지어요 (한 번만)
 import { createClient } from "npm:@supabase/supabase-js@2.119.2";
 import webpush from "npm:web-push@3.6.7";
 
@@ -115,7 +115,7 @@ Deno.serve(async (req) => {
         .eq("id", m.id).is("named", null).select("named").maybeSingle();
       if (error) return json({ error: error.message }, 500);
       if (!done) return json({ error: "already_named" }, 409);
-      await tellSender(admin, m.sender, `링크로 보낸 그림에 이름이 생겼어요 · ${name}`).catch(() => {});
+      await tellSender(admin, m.sender, `링크로 보낸 장면에 이름이 생겼어요 · ${name}`).catch(() => {});
       return json({ named: name });
     }
 

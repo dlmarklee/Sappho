@@ -7,14 +7,14 @@ const T = {
   holeCam: 1.24, holePtr: .62, // 시선 주변 어두운 원의 크기
   // 흐림: [줄이는 배율, 시선에서 닿는 거리]. 배율이 클수록 더 뭉개져요
   blur: [[8, 1.9], [17, 1.5], [34, 1.15]],
-  base: 3,        // 그 밖의 모든 곳에 깔리는 그림의 흐림 (클수록 뭉개져요. 원본 그대로는 어디에도 나오지 않아요)
+  base: 3,        // 그 밖의 모든 곳에 깔리는 장면의 흐림 (클수록 뭉개져요. 원본 그대로는 어디에도 나오지 않아요)
   dim: .12,       // 화면 전체를 늘 이만큼 어둡게
   hide: .9,       // 비껴 보지 않은 곳을 덮는 어둠의 진하기
   core: .35, reveal: 2.0, decay: .07, decayStill: .48, fovEat: 2.5,
-  wear: .55,      // 똑바로 볼 때 그림이 닳는 빠르기 (1초에 중심이 55%씩)
+  wear: .55,      // 똑바로 볼 때 장면이 닳는 빠르기 (1초에 중심이 55%씩)
   wearR: .14,     // 닳는 자리의 크기 (화면 짧은 변 대비)
 };
-export const DMG_W = 48; // 훼손 지도의 가로 칸 수 (세로는 그림 비율대로)
+export const DMG_W = 48; // 훼손 지도의 가로 칸 수 (세로는 장면 비율대로)
 
 export function makeViewer(view) {
   const vx = view.getContext('2d');
@@ -28,7 +28,7 @@ export function makeViewer(view) {
   const MW = 40; let MH = 40, mask = new Float32Array(MW * MH);
   let mode = 'ptr', gx = .5, gy = .5, pgx = .5, pgy = .5, motion = 0, present = false, eyeJolt = 0, veil = 1;
   let run = false, last = 0, raf = 0;
-  // 훼손: 그림 위의 칸마다 0(온전)~1(지워짐). 줄어들지 않아요.
+  // 훼손: 장면 위의 칸마다 0(온전)~1(지워짐). 줄어들지 않아요.
   let plain = false, DW = DMG_W, DH = 32, dmg = null, wear = false, onWear = null, dmgDirty = false, lastCompose = 0;
 
   // 지워진 모습: 형체가 녹아 없어지고 빛이 빠진 종이
@@ -43,7 +43,7 @@ export function makeViewer(view) {
     let s = 7; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
     for (let i = 0; i < (W * H) / 260; i++) { rx.fillStyle = `rgba(${r() < .7 ? '120,100,96' : '255,255,255'},${.08 + r() * .18})`; rx.fillRect(r() * W, r() * H, 1 + r() * 2, 1 + r() * 2); }
   }
-  // 원본 위에 훼손 지도만큼 지워진 모습을 덮어 지금의 그림을 만들어요
+  // 원본 위에 훼손 지도만큼 지워진 모습을 덮어 지금의 장면을 만들어요
   function compose() {
     sx.globalCompositeOperation = 'source-over'; sx.drawImage(orig, 0, 0);
     if (!dmg) return;
@@ -96,7 +96,7 @@ export function makeViewer(view) {
       }
       mask[k] = clamp(v);
     }
-    // 똑바로 보려는 자리(시선의 한가운데)부터 그림이 닳아요. 되돌아오지 않아요.
+    // 똑바로 보려는 자리(시선의 한가운데)부터 장면이 닳아요. 되돌아오지 않아요.
     if (wear && dmg && present) {
       const rr = T.wearR * short, cx = gx * SW, cy = gy * SH;
       for (let j = 0; j < DH; j++) for (let i = 0; i < DW; i++) {
@@ -209,7 +209,7 @@ export function makeViewer(view) {
     }
     if (document.visibilityState !== 'visible') present = false;
     step(dt);
-    // 닳은 자리를 그림에 새겨요 (0.3초마다)
+    // 닳은 자리를 장면에 새겨요 (0.3초마다)
     if (dmgDirty && now - lastCompose > 300) {
       lastCompose = now; dmgDirty = false; compose(); buildBlurs();
       if (onWear) onWear(encode(), level());
@@ -220,7 +220,7 @@ export function makeViewer(view) {
   const encode = () => { const b = new Uint8Array(dmg.length); for (let k = 0; k < dmg.length; k++) b[k] = Math.round(dmg[k] * 255); let s = ''; for (const x of b) s += String.fromCharCode(x); return btoa(s); };
 
   return {
-    // opts.damage: 저장된 훼손({w, h, cells}), opts.wear: 이 사람이 볼 때 그림이 닳는지, opts.onWear(cells, level): 닳을 때마다
+    // opts.damage: 저장된 훼손({w, h, cells}), opts.wear: 이 사람이 볼 때 장면이 닳는지, opts.onWear(cells, level): 닳을 때마다
     start(img, opts = {}) {
       W = img.naturalWidth || img.width; H = img.naturalHeight || img.height;
       const s = Math.min(1, 1400 / Math.max(W, H)); W = Math.round(W * s); H = Math.round(H * s);
