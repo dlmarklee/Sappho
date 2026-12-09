@@ -305,6 +305,15 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
 #gate{position:absolute;inset:0;display:grid;place-items:center;padding:24px;background:#000;transition:opacity 1s}
 #gate .in{max-width:330px;text-align:center;display:flex;flex-direction:column;gap:10px}
 #gate p{color:#a8949a;font-size:15px;margin:0 0 8px}
+#gate .in{word-break:keep-all}
+#gate .gh{font:700 21px/1.4 "Gowun Batang",serif;color:#efe3dd;margin:0}
+#gate .gs{color:#a8949a;font-size:15px;line-height:1.7;margin:0 0 6px}
+#gate .gwear{color:#e8a39c;font-size:14px;line-height:1.6;margin:0 0 4px}
+#gate .way{display:flex;flex-direction:column;align-items:flex-start;gap:4px;text-align:left;width:100%;padding:14px 16px;border:1px solid #3d3033;border-radius:14px;background:#1a1214;color:#efe3dd;cursor:pointer;font:inherit}
+#gate .way b{font-size:16px}
+#gate .way span{color:#a8949a;font-size:14px;line-height:1.55}
+#gate .way:active{background:#251a1d}
+#gate .gfine{color:#6f6366;font-size:12.5px;line-height:1.6;margin:4px 0 0}
 #gate .pill{background:transparent;color:#efe3dd;border-color:#3d3033}
 #wearMeter{position:absolute;left:50%;top:12px;transform:translateX(-50%);font-size:13px;color:#e8d6cf;background:rgba(158,42,43,.55);padding:4px 12px;border-radius:999px;pointer-events:none;white-space:nowrap}
 #s3msg{position:absolute;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom));text-align:center;color:#8a7f7b;font-size:14px;pointer-events:none;transition:opacity 1.2s;padding:0 20px}
@@ -316,8 +325,14 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
     <div class="rpage" id="r1" hidden><div class="in"><div class="rwords" id="rWords"></div></div><button class="pill rnext" data-go="2">장면 보기 · 곁눈으로만</button></div>
     <div id="stage3" hidden>
       <canvas id="rView" aria-label="곁눈으로만 보이는 장면"></canvas>
-      <div id="gate"><div class="in"><p id="gateLead">이 장면은 똑바로 보면 보이지 않아요. 곁눈으로만 볼 수 있어요.</p><p>카메라로 눈의 방향을 읽어요. 영상은 이 기기 안에서만 쓰이고 저장하거나 보내지 않아요.</p>
-        <button class="pill" id="camBtn">카메라로 보기</button><button class="pill" id="ptrBtn">손가락으로 보기</button><p id="gateMsg" style="margin:6px 0 0;font-size:13px"></p></div></div>
+      <div id="gate"><div class="in">
+        <p class="gh">이 장면은 곁눈으로만 보여요</p>
+        <p class="gs" id="gateLead">똑바로 보는 곳은 가려지고, 그 바깥만 흐릿하게 보여요.<br>시선을 휙 옮기면 스쳐 간 자리가 잠깐 또렷해져요.</p>
+        <p class="gwear" id="gateWear" hidden></p>
+        <button class="way" id="camBtn"><b>카메라로 보기</b><span>눈이 가는 곳을 카메라가 따라가요. 처음엔 화면 가운데를 잠깐 바라봐 주세요.</span></button>
+        <button class="way" id="ptrBtn"><b>손가락으로 보기</b><span>손가락이 눈을 대신해요. 화면을 누른 채 천천히, 또는 휙 움직여 보세요.</span></button>
+        <p class="gfine">카메라 영상은 이 기기 안에서만 쓰고, 저장하거나 보내지 않아요.</p>
+        <p id="gateMsg" style="margin:6px 0 0;font-size:13px"></p></div></div>
       <div id="s3msg"></div>
       <div id="wearMeter" hidden></div>
       <button class="pill" id="toName" data-go="3" hidden>답하기 →</button>
@@ -344,6 +359,6 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
 </section>
 
 <div id="toast" role="status"></div>
-<script type="module" src="app.js?v=2612100030"></script>
+<script type="module" src="app.js?v=2612100100"></script>
 </body>
 </html>
