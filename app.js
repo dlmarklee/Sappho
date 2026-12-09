@@ -357,17 +357,19 @@ function renderChat(jump) {
     const mine = m.sender === me.id, row = el('div', 'row' + (mine ? ' mine' : ''));
     const theirStage = mine ? (reads[m.id]?.[openId] || 0) : (reads[m.id]?.[me.id] || 0);
     if (m.kind === 'art') {
-      const nm2 = nameOf(m), waitName = mine && !self ? '이름을 기다리는 그림' : '이름 없는 그림';
+      const nm2 = nameOf(m), waitName = mine && !self && !m.reply_to ? '이름을 기다리는 그림' : '이름 없는 그림';
       const b = el('button', 'env'); b.setAttribute('aria-label', `그림 편지 열기: ${nm2 || waitName}`);
       b.append(el('div', 'flap'), el('div', 'sl', 'S'));
       if (m.fragile) b.append(el('span', 'tag', '닳는 편지'));
-      const body = el('div', 'body'); body.append(el('p', 't' + (nm2 ? '' : ' wait'), nm2 || waitName));
+      const body = el('div', 'body');
+      if (m.reply_to) { const o = msgs.find(x => x.id === m.reply_to); body.append(el('p', 're', `↩ 「${nameOf(o) || '이름 없는 그림'}」에 그림으로 답했어요`)); }
+      body.append(el('p', 't' + (nm2 ? '' : ' wait'), nm2 || waitName));
       if (m.named) body.append(el('p', 'by', mine ? '받는 사람이 지은 이름' : '내가 지은 이름'));
-      const st = el('div', 'steps'); ['맥락', '설명', '그림', '이름'].forEach((n, i) => st.append(el('span', (i < 3 ? i < theirStage : !!m.named) ? 'on' : '', n)));
+      const st = el('div', 'steps'); (m.reply_to ? ['맥락', '설명', '그림'] : ['맥락', '설명', '그림', '답']).forEach((n, i) => st.append(el('span', (i < 3 ? i < theirStage : !!m.named || repliesTo(m).length > 0) ? 'on' : '', n)));
       body.append(st); b.append(body); b.addEventListener('click', () => openLetter(m)); row.append(b);
     } else row.append(el('div', 'bub', m.body || ''));
     const meta = el('div', 'meta'); meta.append(el('span', null, hm(m.created_at)));
-    if (mine && !self) meta.append(el('span', null, m.kind === 'art' ? '· ' + (m.named ? '이름을 받았어요' : STAGE[theirStage]) : (theirStage ? '· 읽음' : '')));
+    if (mine && !self) meta.append(el('span', null, m.kind === 'art' ? '· ' + ([m.named ? '이름을 받았어요' : '', repliesTo(m).length ? '그림으로 답을 받았어요' : ''].filter(Boolean).join(' · ') || STAGE[theirStage]) : (theirStage ? '· 읽음' : '')));
     if (m.kind === 'art') { const lv = Math.round(damageLevel(damage[m.id]) * 100); if (lv) meta.append(el('span', null, `· ${lv}% 지워짐`)); }
     if (mine) {
       const d2 = el('button', 'ghost', '지우기'); let armed = 0;
@@ -401,6 +403,9 @@ let cur = null, curImg = null;
 function openLetter(m) {
   cur = m; curImg = null; $('nameIn').value = '';
   $('rCtx').textContent = m.context || ''; showName();
+  const orig = m.reply_to && msgs.find(x => x.id === m.reply_to);
+  $('rTabs').children[3].hidden = !!m.reply_to;
+  $('rRe').hidden = !m.reply_to; $('rRe').textContent = m.reply_to ? `↩ 「${nameOf(orig) || '이름 없는 그림'}」에 그림으로 답한 편지예요` : '';
   const w = $('rWords'); w.textContent = '';
   (m.words || '').split('\n').forEach((line, i) => { const s = el('span', null, line || ' '); s.style.animationDelay = (i * .9) + 's'; w.append(s); });
   $('reader').hidden = false; go(0);
@@ -464,13 +469,13 @@ $('ptrBtn').addEventListener('click', () => { if (!curImg) return; viewer.usePoi
 /* ---------- 이름: 그림이 무엇인지는 받는 사람이 정해요 ---------- */
 let nameBtnT = 0;
 // 그림을 열고 잠시 바라본 뒤에야 이름 짓기로 넘어갈 수 있어요
-new MutationObserver(() => { if ($('gate').hidden && !$('stage3').hidden) { clearTimeout(nameBtnT); nameBtnT = setTimeout(() => { if (!$('stage3').hidden) $('toName').hidden = false; }, 6000); } }).observe($('gate'), { attributes: true, attributeFilter: ['hidden'] });
+new MutationObserver(() => { if ($('gate').hidden && !$('stage3').hidden) { clearTimeout(nameBtnT); nameBtnT = setTimeout(() => { if (!$('stage3').hidden && !cur?.reply_to) $('toName').hidden = false; }, 6000); } }).observe($('gate'), { attributes: true, attributeFilter: ['hidden'] });
 function showName() {
   if (!cur) return;
   const receiving = cur.recipient === me.id && cur.sender !== me.id, nm = nameOf(cur);
   const other = people[receiving ? cur.sender : cur.recipient]?.display_name || '';
   $('rTitle').textContent = nm || '이름 없는 그림'; $('rTitle').classList.toggle('wait', !nm);
-  $('rBy').textContent = cur.named ? (receiving ? '내가 지은 이름' : `${other ? other + '님이' : '받는 사람이'} 지은 이름`)
+  $('rBy').textContent = cur.reply_to ? '' : cur.named ? (receiving ? '내가 지은 이름' : `${other ? other + '님이' : '받는 사람이'} 지은 이름`)
     : nm ? '' : receiving ? '이 그림의 이름은 마지막에 당신이 지어요' : '이름은 받는 사람이 지어요';
   const canName = receiving && !cur.named;
   $('nameForm').hidden = !canName; $('nameDone').hidden = canName;
@@ -481,7 +486,34 @@ function showName() {
       : cur.sender === me.id && cur.recipient === me.id ? '나와의 채팅에서는 이름을 짓지 않아요. 링크나 대화방으로 보내면 받는 사람이 지어요.'
       : '받는 사람이 그림을 보고 이름을 지어 주면 여기에 남아요.';
   }
+  showReplyState();
 }
+/* ---------- 그림으로 답하기: 받은 사람도 그림을 건네요 ---------- */
+function repliesTo(m) { return m ? msgs.filter(x => x.reply_to === m.id && x.kind === 'art') : []; }
+function showReplyState() {
+  if (!cur) return;
+  const receiving = cur.recipient === me.id && cur.sender !== me.id, self = cur.sender === me.id && cur.recipient === me.id;
+  const list = repliesTo(cur), box2 = $('replyList'); box2.textContent = '';
+  const other = people[receiving ? cur.sender : cur.recipient]?.display_name || '';
+  $('replyOr').hidden = self || !!cur.reply_to || cur.recipient == null || (!receiving && !list.length);
+  $('replyBtn').hidden = !receiving;
+  $('replyBtn').textContent = list.length ? '그림 한 장 더 건네기' : '나도 그림으로 답하기';
+  $('replyLead').innerHTML = receiving
+    ? (list.length ? `그림 ${list.length}장으로 답했어요.` : `이름 대신, 또는 이름과 함께<br>${other ? other + '님께' : ''} 그림으로 답할 수 있어요.`)
+    : `${other ? other + '님이' : '받는 사람이'} 그림으로 답했어요.`;
+  list.forEach(r => {
+    const b = el('button', null, `${nameOf(r) || '이름 없는 그림'} · ${shortWhen(r.created_at)}`);
+    b.addEventListener('click', async () => { await flushWear(); viewer.stop(); openLetter(r); });
+    box2.append(b);
+  });
+}
+$('replyBtn').addEventListener('click', async () => {
+  if (!cur || cur.reply_to) return;
+  const to = cur.sender, replyTo = cur;
+  if (!friends.some(f => f.other === to && f.status === 'accepted')) return toast('친구 사이일 때만 그림으로 답할 수 있어요');
+  await flushWear(); viewer.stop(); $('reader').hidden = true;
+  openComposer({ to, replyTo });
+});
 $('nameBtn').addEventListener('click', async () => {
   const v = $('nameIn').value.trim(); if (!v) return toast('이름을 적어 주세요');
   const btn = $('nameBtn'); btn.disabled = true;
@@ -489,7 +521,7 @@ $('nameBtn').addEventListener('click', async () => {
   btn.disabled = false;
   if (error) {
     const e = String(error.message || '');
-    return toast(/not_seen/.test(e) ? '그림을 먼저 봐 주세요' : /already_named/.test(e) ? '이미 이름이 지어진 그림이에요' : /name_letter|function/i.test(e) ? '이름 짓기를 쓰려면 Supabase에서 0006_naming.sql을 먼저 실행해 주세요.' : '이름을 짓지 못했어요');
+    return toast(/not_seen/.test(e) ? '그림을 먼저 봐 주세요' : /is_reply/.test(e) ? '답장으로 온 그림에는 이름을 짓지 않아요' : /already_named/.test(e) ? '이미 이름이 지어진 그림이에요' : /name_letter|function/i.test(e) ? '이름 짓기를 쓰려면 Supabase에서 0006_naming.sql을 먼저 실행해 주세요.' : '이름을 짓지 못했어요');
   }
   cur = { ...cur, named: data || v, named_at: new Date().toISOString() };
   msgs = msgs.map(m => m.id === cur.id ? { ...m, named: cur.named, named_at: cur.named_at } : m);
@@ -638,14 +670,14 @@ async function picCanvas() {
   const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0);
   return (pic.canvas = c);
 }
-function openComposer({ letter = null, to = undefined }) {
-  cm = { letter, to };
+function openComposer({ letter = null, to = undefined, replyTo = null }) {
+  cm = { letter, to, replyTo };
   $('ctx').value = letter?.context || ''; $('words').value = letter?.words || '';
   $('heart').value = ''; $('aiNote').textContent = ''; $('file').value = ''; $('fragile').checked = !!letter?.fragile;
   pic = null; showPicked();
   if (letter?.image_path) loadImage(letter.image_path).then(im => { if (cm.letter !== letter) return; pic = { url: im.src, path: letter.image_path }; showPicked(); if (cs === 2) cstep(2); }).catch(() => toast('그림을 불러오지 못했어요'));
   const name = to === undefined ? null : to === null ? '링크' : to === me.id ? '나와의 채팅' : (people[to]?.display_name || '');
-  $('cHead').textContent = to === undefined ? (letter ? '편지 고치기' : '새 편지') : to === null ? '링크로 보내기' : `${name}에게`;
+  $('cHead').textContent = replyTo ? `「${nameOf(replyTo) || '이름 없는 그림'}」에 답하기` : to === undefined ? (letter ? '편지 고치기' : '새 편지') : to === null ? '링크로 보내기' : `${name}에게`;
   $('keepRow').hidden = to === undefined;
   $('keepTxt').innerHTML = letter ? '<b>보관함의 편지도 이렇게 고치기</b><br>끄면 이번에 보내는 편지만 바뀌어요.' : '<b>보관함에도 넣어 두기</b><br>나중에 다시 보내거나 링크로 보낼 수 있어요.';
   $('keep').checked = !letter;
@@ -701,6 +733,7 @@ $('cNext').addEventListener('click', async () => {
       const row = { sender: me.id, recipient: cm.to, kind: 'art', context: fields.context, words: fields.words, image_path };
       if (fields.fragile) row.fragile = true;
       if (letter) row.letter_id = letter.id;
+      if (cm.replyTo && cm.to === cm.replyTo.sender) row.reply_to = cm.replyTo.id;
       const { data: m, error } = await sb.from('messages').insert(row).select().single();
       if (error) throw error;
       made.length = 0; if (!msgs.some(x => x.id === m.id)) msgs.push(m);
@@ -724,7 +757,8 @@ $('cNext').addEventListener('click', async () => {
   } catch (err) {
     if (made.length) sb.storage.from('letters').remove(made).catch(() => {});
     const m = String(err?.message || err?.error || err || '');
-    if (/public\.letters|"letters"|letter_id|letter_links|"recipient"/i.test(m)) toast('보관함과 링크를 쓰려면 Supabase에서 0005_letter_box.sql을 먼저 실행해 주세요.');
+    if (/reply_to/i.test(m)) toast('그림으로 답하기를 쓰려면 Supabase에서 0007_reply.sql을 먼저 실행해 주세요.');
+    else if (/public\.letters|"letters"|letter_id|letter_links|"recipient"/i.test(m)) toast('보관함과 링크를 쓰려면 Supabase에서 0005_letter_box.sql을 먼저 실행해 주세요.');
     else if (/fragile/i.test(m)) toast('닳는 편지를 쓰려면 Supabase에서 0003_damage.sql을 먼저 실행해 주세요. 체크를 끄면 바로 보낼 수 있어요.');
     else toast('잘 되지 않았어요: ' + (m || '알 수 없는 오류'));
   } finally { btn.disabled = false; btn.textContent = label; }

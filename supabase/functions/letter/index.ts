@@ -66,13 +66,13 @@ Deno.serve(async (req) => {
 
     if (action === "open") {
       const [{ data: from }, { data: dmg }, signed] = await Promise.all([
-        admin.from("profiles").select("display_name").eq("id", m.sender).maybeSingle(),
+        admin.from("profiles").select("display_name,handle").eq("id", m.sender).maybeSingle(),
         admin.from("letter_damage").select("w,h,cells,level").eq("message_id", m.id).maybeSingle(),
         m.image_path ? admin.storage.from("letters").createSignedUrl(m.image_path, 60 * 30) : Promise.resolve({ data: null }),
       ]);
       if (!link.opened_at) await admin.from("letter_links").update({ opened_at: new Date().toISOString() }).eq("message_id", m.id);
       return json({
-        from: from?.display_name ?? "",
+        from: from?.display_name ?? "", from_handle: from?.handle ?? "",
         title: m.title ?? "", named: m.named ?? null, context: m.context ?? "", words: m.words ?? "",
         fragile: !!m.fragile, created_at: m.created_at,
         image: signed?.data?.signedUrl ?? null,

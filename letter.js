@@ -101,6 +101,18 @@ $('camBtn').addEventListener('click', async () => {
 });
 $('ptrBtn').addEventListener('click', () => { if (!img) return; viewer.usePointer(); $('gate').hidden = true; hint('누른 곳은 보이지 않아요. 누른 채로 움직이면 그 바깥이 잠깐 보여요.'); });
 
+/* 그림으로 답하기: 링크로는 답할 수 없어서, 누르면 앱 가입을 안내해요 */
+$('replyBtn').addEventListener('click', () => {
+  const who = L.from ? `${L.from}님` : '보낸 사람', h = L.from_handle ? ` (아이디 @${L.from_handle})` : '';
+  $('joinTxt').innerHTML = '';
+  $('joinTxt').append(
+    document.createTextNode('카톡 링크로는 그림을 보낼 수 없어요. Sappho에 가입한 뒤'), el('br'),
+    document.createTextNode(`${who}${h}을 친구로 추가하면 그림 편지로 답할 수 있어요.`), el('br'),
+    document.createTextNode('이 편지는 이 링크로 언제든 다시 열 수 있어요.'));
+  $('replyOr').hidden = true; $('joinBox').hidden = false; $('joinBox').scrollIntoView({ behavior: 'smooth', block: 'start' });
+});
+$('joinBack').addEventListener('click', () => { $('joinBox').hidden = true; $('replyOr').hidden = false; });
+
 // 카카오톡 인앱 브라우저에서 기본 브라우저로 열기
 $('extBtn').addEventListener('click', e => {
   e.preventDefault();

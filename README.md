@@ -61,6 +61,7 @@ Sappho는 잘 그린 그림을 요구하지 않습니다. 서툰 그림 한 장�
    - `0004_self_chat.sql`: 나와의 채팅에서 나에게 보낼 수 있게 해요. 빼먹으면 나에게 보낼 때 `new row violates row-level security policy for table "messages"` 오류가 나요.
    - `0005_letter_box.sql`: 그림 편지 보관함과 링크로 보내기를 위한 거예요. 가입하지 않은 사람도 링크 하나로 편지를 열 수 있게 해요.
    - `0006_naming.sql`: 받는 사람이 그림의 이름을 지을 수 있게 해요. 그림까지 본 사람만, 한 번만 지을 수 있어요.
+   - `0007_reply.sql`: 받은 그림 편지에 그림으로 답할 수 있게 해요. 답장으로 온 그림에는 이름을 짓지 않아요. 링크로 받은 사람은 가입하면 답할 수 있어요.
 4. `drop`이 들어 있는 파일을 실행하면 "destructive operations" 경고가 떠요. 지우는 건 데이터가 아니라 규칙이고 바로 다시 만들어지니 그대로 실행해도 돼요.
 
 ### 2. 로그인 설정
@@ -150,6 +151,7 @@ export const VAPID_PUBLIC_KEY = 'BP...';
 | 나에게 보낼 때 `row-level security policy for table "messages"` | `0004_self_chat.sql`을 실행했는지 |
 | "초안을 받지 못했어요" | `draft` 함수를 올렸는지, Verify JWT를 껐는지, Secrets에 `ANTHROPIC_API_KEY`가 있는지. 자세한 이유는 **Edge Functions → draft → Logs**에 있어요 |
 | "보관함과 링크를 쓰려면 … 0005_letter_box.sql" | `0005_letter_box.sql`을 실행했는지 |
+| "그림으로 답하기를 쓰려면 … 0007_reply.sql" | `0007_reply.sql`을 실행했는지 |
 | 링크를 열면 "지금은 편지를 열 수 없어요" | `letter` 함수를 올렸는지, Verify JWT를 껐는지. **Edge Functions → letter → Logs** |
 | "이 계정은 AI 초안을 쓸 수 없게 되어 있어요" | `DRAFT_ALLOWED_EMAILS`에 가입한 이메일이 정확히 들어 있는지 |
 | 알림이 안 와요 | `notify` 함수의 Verify JWT, 그 기기에서 **내 정보 → 알림 켜기**를 했는지, 폰 설정의 알림 허용 |
