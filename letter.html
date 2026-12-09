@@ -60,6 +60,11 @@ button{font:inherit;color:inherit;cursor:pointer}
 #kakao b{color:#efe3dd}
 #wearMeter{position:absolute;left:50%;top:12px;transform:translateX(-50%);font-size:13px;color:#e8d6cf;background:rgba(158,42,43,.55);padding:4px 12px;border-radius:999px;pointer-events:none;white-space:nowrap}
 #s3msg{position:absolute;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom));text-align:center;color:#8a7f7b;font-size:14px;pointer-events:none;transition:opacity 1.2s;padding:0 20px}
+.or{margin-top:44px;padding-top:28px;border-top:1px solid #2e2427}
+#replyForm{margin-top:44px;padding-top:28px;border-top:1px solid #2e2427}
+.drop{display:grid;place-items:center;min-height:180px;border:1px dashed #5a4a4e;border-radius:14px;color:#a8949a;cursor:pointer;padding:12px;overflow:hidden}
+.drop img{max-width:100%;max-height:46vh;border-radius:8px;display:block}
+#rCtxIn{width:100%;box-sizing:border-box;margin-top:14px;background:transparent;border:1px solid #3d3033;border-radius:12px;color:#efe3dd;font:inherit;font-size:16px;line-height:1.7;padding:10px 12px;resize:vertical}
 .center{position:fixed;inset:0;display:grid;place-items:center;padding:24px;text-align:center}
 .center .in{max-width:340px;display:flex;flex-direction:column;gap:12px;align-items:center}
 .seal{width:64px;height:64px;border-radius:50%;background:#9e2a2b;display:grid;place-items:center;color:#fff8f3;font:700 22px "Gowun Batang",serif;box-shadow:0 3px 0 #5e1a1b}
@@ -77,7 +82,7 @@ button{font:inherit;color:inherit;cursor:pointer}
   <p id="goneMsg">보낸 사람이 링크를 거두었거나, 주소가 잘못되었어요.</p></div></section>
 
 <section class="sheet" id="reader" hidden aria-label="그림 편지 읽기">
-  <div class="shead"><span class="brand">Sappho</span><div class="tabs" id="rTabs"><span>맥락</span><span>설명</span><span>그림</span><span>이름</span></div><span class="from" id="rFrom"></span></div>
+  <div class="shead"><span class="brand">Sappho</span><div class="tabs" id="rTabs"><span>맥락</span><span>설명</span><span>그림</span><span>답</span></div><span class="from" id="rFrom"></span></div>
   <div class="rbody">
     <div class="rpage" id="r0"><div class="in"><h2 class="rtitle" id="rTitle"></h2><p class="rby" id="rBy"></p><div class="rctx" id="rCtx"></div></div><button class="pill rnext" data-go="1">작품 설명 읽기</button></div>
     <div class="rpage" id="r1" hidden><div class="in"><div class="rwords" id="rWords"></div></div>
@@ -94,7 +99,7 @@ button{font:inherit;color:inherit;cursor:pointer}
         <p id="gateMsg" style="margin:6px 0 0;font-size:13px"></p></div></div>
       <div id="s3msg"></div>
       <div id="wearMeter" hidden></div>
-      <button class="pill" id="toName" data-go="3" hidden>이름 짓기 →</button>
+      <button class="pill" id="toName" data-go="3" hidden>답하기 →</button>
     </div>
     <div class="rpage" id="r3" hidden><div class="in" style="text-align:center">
       <div id="nameForm" hidden>
@@ -109,10 +114,22 @@ button{font:inherit;color:inherit;cursor:pointer}
         <p class="namehint" id="nameNote"></p>
         <button class="pill rnext" data-go="2" style="margin:0">그림 다시 보기</button>
       </div>
+      <div id="replyOr" class="or">
+        <p class="namehint" id="replyLead">이름 대신, 또는 이름과 함께<br>당신도 그림으로 답할 수 있어요.</p>
+        <button class="pill" id="replyBtn">나도 그림으로 답하기</button>
+      </div>
+      <div id="replyForm" hidden>
+        <p class="nameq">그림으로 답하기</p>
+        <p class="namehint">잘 그릴 필요는 없어요. 종이에 그려 찍은 사진도, 고른 사진 한 장도 괜찮아요.<br>답한 그림은 보낸 사람만 봐요.</p>
+        <label class="drop" id="rDrop"><input type="file" id="rFile" accept="image/*" hidden><span id="rDropTxt">그림이나 사진을 고르세요</span></label>
+        <textarea id="rCtxIn" maxlength="1200" rows="3" placeholder="이 그림을 그린 맥락 (적지 않아도 돼요)" aria-label="답하는 그림의 맥락"></textarea>
+        <div style="margin-top:18px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="pill" id="rCancel">그만두기</button><button class="pill go" id="rSend">그림 건네기</button></div>
+        <p class="namehint" id="rErr" style="margin-top:14px" role="status"></p>
+      </div>
     </div></div>
   </div>
 </section>
 
-<script type="module" src="letter.js?v=2612091900"></script>
+<script type="module" src="letter.js?v=2612092230"></script>
 </body>
 </html>

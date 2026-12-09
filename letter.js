@@ -84,6 +84,7 @@ function showName() {
   $('rBy').textContent = L.named ? '내가 지은 이름' : nm ? '' : '이 그림의 이름은 마지막에 당신이 지어요';
   $('nameForm').hidden = !!L.named; $('nameDone').hidden = !L.named;
   if (L.named) { $('nameShown').textContent = L.named; $('nameNote').textContent = '당신이 지은 이름이에요. 이제 이 그림은 이 이름으로 불려요.'; }
+  showReplyState();
 }
 $('nameBtn').addEventListener('click', async () => {
   const v = $('nameIn').value.trim(); if (!v) { $('nameIn').focus(); return; }
@@ -100,6 +101,50 @@ $('camBtn').addEventListener('click', async () => {
   catch (_) { $('gateMsg').textContent = inKakao ? '카카오톡 안에서는 카메라를 열 수 없었어요. 위의 "다른 브라우저로 열기"를 눌러 주세요. 손가락으로도 볼 수 있어요.' : '카메라를 열 수 없었어요. 손가락으로 볼 수 있어요.'; }
 });
 $('ptrBtn').addEventListener('click', () => { if (!img) return; viewer.usePointer(); $('gate').hidden = true; hint('누른 곳은 보이지 않아요. 누른 채로 움직이면 그 바깥이 잠깐 보여요.'); });
+
+/* 그림으로 답하기: 받은 사람도 그림을 건네요. 답한 그림은 처음 편지를 보낸 사람만 봐요. */
+const MAX_REPLIES = 5;
+let rPic = null; // 줄인 JPEG 의 base64
+function showReplyState() {
+  const n = L.replies || 0;
+  $('replyBtn').textContent = n ? '그림 한 장 더 건네기' : '나도 그림으로 답하기';
+  $('replyLead').innerHTML = n ? `그림 ${n}장으로 답했어요. ${L.from ? L.from + '님이' : '보낸 사람이'} 보게 돼요.` : '이름 대신, 또는 이름과 함께<br>당신도 그림으로 답할 수 있어요.';
+  $('replyBtn').hidden = n >= MAX_REPLIES;
+}
+function shrink(file, max) {
+  return new Promise((ok, no) => {
+    const u = URL.createObjectURL(file), im = new Image();
+    im.onload = () => {
+      const s = Math.min(1, max / Math.max(im.width, im.height)), c = document.createElement('canvas');
+      c.width = Math.round(im.width * s); c.height = Math.round(im.height * s);
+      const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(im, 0, 0, c.width, c.height);
+      URL.revokeObjectURL(u); ok(c);
+    };
+    im.onerror = no; im.src = u;
+  });
+}
+function resetReply() { rPic = null; $('rFile').value = ''; $('rCtxIn').value = ''; $('rErr').textContent = ''; $('rDropTxt').textContent = '그림이나 사진을 고르세요'; }
+$('replyBtn').addEventListener('click', () => { if (stage < 3) return; resetReply(); $('replyOr').hidden = true; $('replyForm').hidden = false; $('replyForm').scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+$('rCancel').addEventListener('click', () => { $('replyForm').hidden = true; $('replyOr').hidden = false; });
+$('rFile').addEventListener('change', async e => {
+  const f = e.target.files[0]; if (!f) return;
+  $('rErr').textContent = '';
+  try {
+    const c = await shrink(f, 1600), url = c.toDataURL('image/jpeg', .86);
+    rPic = url.split(',')[1];
+    const t = $('rDropTxt'); t.textContent = ''; const im = new Image(); im.src = url; im.alt = '고른 그림'; t.append(im);
+  } catch (_) { $('rErr').textContent = '이 그림은 열 수 없어요. 다른 그림을 골라 주세요.'; }
+});
+$('rSend').addEventListener('click', async () => {
+  if (!rPic) { $('rErr').textContent = '그림을 먼저 골라 주세요.'; return; }
+  const btn = $('rSend'), label = btn.textContent; btn.disabled = true; btn.textContent = '건네는 중…'; $('rErr').textContent = '';
+  try {
+    const r = await call({ action: 'reply', image: rPic, context: $('rCtxIn').value.trim() });
+    L.replies = r.replies; resetReply(); $('replyForm').hidden = true; $('replyOr').hidden = false; showReplyState();
+  } catch (e) {
+    $('rErr').textContent = e.message === 'not_seen' ? '그림을 먼저 봐 주세요.' : e.message === 'too_many' ? '이 편지에는 더 답할 수 없어요.' : e.message === 'bad_image' ? '이 그림은 보낼 수 없어요. 다른 그림을 골라 주세요.' : '그림을 건네지 못했어요. 잠시 뒤 다시 눌러 주세요.';
+  } finally { btn.disabled = false; btn.textContent = label; }
+});
 
 // 카카오톡 인앱 브라우저에서 기본 브라우저로 열기
 $('extBtn').addEventListener('click', e => {

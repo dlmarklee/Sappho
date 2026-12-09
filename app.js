@@ -34,6 +34,7 @@ let reads = {};         // message_id -> { user_id: stage }
 let damage = {};        // message_id -> 그림이 닳은 정도 (letter_damage)
 let links = {};         // message_id -> 링크로 보낸 편지 (letter_links, 내가 보낸 것만)
 let box = [];           // 그림 편지 보관함 (letters, 내 것만)
+let linkReplies = {};   // message_id -> 링크로 받은 사람이 그림으로 답한 것들 (link_replies)
 let openId = null;      // friend whose chat is open
 let channel = null;
 
@@ -137,6 +138,9 @@ async function loadMessages() {
   }
   const { data: ls } = await sb.from('letter_links').select('*');
   links = {}; (ls || []).forEach(x => { links[x.message_id] = x; });
+  // 0007_reply.sql 을 아직 실행하지 않았으면 조용히 비워 둬요
+  const { data: lr } = await sb.from('link_replies').select('*').order('created_at');
+  linkReplies = {}; (lr || []).forEach(x => { (linkReplies[x.message_id] = linkReplies[x.message_id] || []).push(x); });
 }
 async function loadBox() {
   const { data } = await sb.from('letters').select('*').order('updated_at', { ascending: false });
@@ -168,6 +172,11 @@ function subscribe() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'letter_links' }, p => {
       if (p.eventType === 'DELETE') { if (p.old?.message_id) delete links[p.old.message_id]; }
       else if (p.new?.message_id) links[p.new.message_id] = p.new;
+      refresh();
+    })
+    .on('postgres_changes', { event: '*', schema: 'public', table: 'link_replies' }, p => {
+      if (p.eventType === 'DELETE') { Object.keys(linkReplies).forEach(k => { linkReplies[k] = linkReplies[k].filter(x => x.id !== p.old?.id); }); }
+      else if (p.new?.message_id) { const a = (linkReplies[p.new.message_id] = linkReplies[p.new.message_id] || []); if (!a.some(x => x.id === p.new.id)) a.push(p.new); }
       refresh();
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, async () => { await loadFriends(); refresh(); })
@@ -361,13 +370,15 @@ function renderChat(jump) {
       const b = el('button', 'env'); b.setAttribute('aria-label', `그림 편지 열기: ${nm2 || waitName}`);
       b.append(el('div', 'flap'), el('div', 'sl', 'S'));
       if (m.fragile) b.append(el('span', 'tag', '닳는 편지'));
-      const body = el('div', 'body'); body.append(el('p', 't' + (nm2 ? '' : ' wait'), nm2 || waitName));
+      const body = el('div', 'body');
+      if (m.reply_to) { const o = msgs.find(x => x.id === m.reply_to); body.append(el('p', 're', `↩ 「${nameOf(o) || '이름 없는 그림'}」에 그림으로 답했어요`)); }
+      body.append(el('p', 't' + (nm2 ? '' : ' wait'), nm2 || waitName));
       if (m.named) body.append(el('p', 'by', mine ? '받는 사람이 지은 이름' : '내가 지은 이름'));
-      const st = el('div', 'steps'); ['맥락', '설명', '그림', '이름'].forEach((n, i) => st.append(el('span', (i < 3 ? i < theirStage : !!m.named) ? 'on' : '', n)));
+      const st = el('div', 'steps'); ['맥락', '설명', '그림', '답'].forEach((n, i) => st.append(el('span', (i < 3 ? i < theirStage : !!m.named || repliesTo(m).length > 0) ? 'on' : '', n)));
       body.append(st); b.append(body); b.addEventListener('click', () => openLetter(m)); row.append(b);
     } else row.append(el('div', 'bub', m.body || ''));
     const meta = el('div', 'meta'); meta.append(el('span', null, hm(m.created_at)));
-    if (mine && !self) meta.append(el('span', null, m.kind === 'art' ? '· ' + (m.named ? '이름을 받았어요' : STAGE[theirStage]) : (theirStage ? '· 읽음' : '')));
+    if (mine && !self) meta.append(el('span', null, m.kind === 'art' ? '· ' + ([m.named ? '이름을 받았어요' : '', repliesTo(m).length ? '그림으로 답을 받았어요' : ''].filter(Boolean).join(' · ') || STAGE[theirStage]) : (theirStage ? '· 읽음' : '')));
     if (m.kind === 'art') { const lv = Math.round(damageLevel(damage[m.id]) * 100); if (lv) meta.append(el('span', null, `· ${lv}% 지워짐`)); }
     if (mine) {
       const d2 = el('button', 'ghost', '지우기'); let armed = 0;
@@ -401,6 +412,8 @@ let cur = null, curImg = null;
 function openLetter(m) {
   cur = m; curImg = null; $('nameIn').value = '';
   $('rCtx').textContent = m.context || ''; showName();
+  const orig = m.reply_to && msgs.find(x => x.id === m.reply_to);
+  $('rRe').hidden = !m.reply_to; $('rRe').textContent = m.reply_to ? `↩ 「${nameOf(orig) || '이름 없는 그림'}」에 그림으로 답한 편지예요` : '';
   const w = $('rWords'); w.textContent = '';
   (m.words || '').split('\n').forEach((line, i) => { const s = el('span', null, line || ' '); s.style.animationDelay = (i * .9) + 's'; w.append(s); });
   $('reader').hidden = false; go(0);
@@ -481,7 +494,34 @@ function showName() {
       : cur.sender === me.id && cur.recipient === me.id ? '나와의 채팅에서는 이름을 짓지 않아요. 링크나 대화방으로 보내면 받는 사람이 지어요.'
       : '받는 사람이 그림을 보고 이름을 지어 주면 여기에 남아요.';
   }
+  showReplyState();
 }
+/* ---------- 그림으로 답하기: 받은 사람도 그림을 건네요 ---------- */
+function repliesTo(m) { return m ? msgs.filter(x => x.reply_to === m.id && x.kind === 'art') : []; }
+function showReplyState() {
+  if (!cur) return;
+  const receiving = cur.recipient === me.id && cur.sender !== me.id, self = cur.sender === me.id && cur.recipient === me.id;
+  const list = repliesTo(cur), box2 = $('replyList'); box2.textContent = '';
+  const other = people[receiving ? cur.sender : cur.recipient]?.display_name || '';
+  $('replyOr').hidden = self || cur.recipient == null || (!receiving && !list.length);
+  $('replyBtn').hidden = !receiving;
+  $('replyBtn').textContent = list.length ? '그림 한 장 더 건네기' : '나도 그림으로 답하기';
+  $('replyLead').innerHTML = receiving
+    ? (list.length ? `그림 ${list.length}장으로 답했어요.` : `이름 대신, 또는 이름과 함께<br>${other ? other + '님께' : ''} 그림으로 답할 수 있어요.`)
+    : `${other ? other + '님이' : '받는 사람이'} 그림으로 답했어요.`;
+  list.forEach(r => {
+    const b = el('button', null, `${nameOf(r) || '이름 없는 그림'} · ${shortWhen(r.created_at)}`);
+    b.addEventListener('click', async () => { await flushWear(); viewer.stop(); openLetter(r); });
+    box2.append(b);
+  });
+}
+$('replyBtn').addEventListener('click', async () => {
+  if (!cur) return;
+  const to = cur.sender, replyTo = cur;
+  if (!friends.some(f => f.other === to && f.status === 'accepted')) return toast('친구 사이일 때만 그림으로 답할 수 있어요');
+  await flushWear(); viewer.stop(); $('reader').hidden = true;
+  openComposer({ to, replyTo });
+});
 $('nameBtn').addEventListener('click', async () => {
   const v = $('nameIn').value.trim(); if (!v) return toast('이름을 적어 주세요');
   const btn = $('nameBtn'); btn.disabled = true;
@@ -575,6 +615,17 @@ function renderBoxLetter() {
         msgs = msgs.filter(x => x.id !== m.id); delete links[m.id]; renderBoxLetter(); toast('링크를 거두었어요. 이제 그 링크로는 열 수 없어요');
       });
       row.append(again, cutB);
+      const rs = linkReplies[m.id] || [];
+      if (rs.length) {
+        c.append(row);
+        rs.forEach(r => {
+          const f = el('div', 'lreply');
+          f.append(el('div', 'pv', `그림으로 온 답 · ${shortWhen(r.created_at)}`), thumb(r.image_path));
+          if (r.context) f.append(el('p', null, r.context));
+          c.append(f);
+        });
+        return;
+      }
     } else if (!linkMsg) {
       const go2 = el('button', 'ghost', '대화방'); go2.addEventListener('click', () => { $('boxSheet').hidden = true; location.hash = 'chat-' + m.recipient; });
       row.append(go2);
@@ -638,14 +689,14 @@ async function picCanvas() {
   const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0);
   return (pic.canvas = c);
 }
-function openComposer({ letter = null, to = undefined }) {
-  cm = { letter, to };
+function openComposer({ letter = null, to = undefined, replyTo = null }) {
+  cm = { letter, to, replyTo };
   $('ctx').value = letter?.context || ''; $('words').value = letter?.words || '';
   $('heart').value = ''; $('aiNote').textContent = ''; $('file').value = ''; $('fragile').checked = !!letter?.fragile;
   pic = null; showPicked();
   if (letter?.image_path) loadImage(letter.image_path).then(im => { if (cm.letter !== letter) return; pic = { url: im.src, path: letter.image_path }; showPicked(); if (cs === 2) cstep(2); }).catch(() => toast('그림을 불러오지 못했어요'));
   const name = to === undefined ? null : to === null ? '링크' : to === me.id ? '나와의 채팅' : (people[to]?.display_name || '');
-  $('cHead').textContent = to === undefined ? (letter ? '편지 고치기' : '새 편지') : to === null ? '링크로 보내기' : `${name}에게`;
+  $('cHead').textContent = replyTo ? `「${nameOf(replyTo) || '이름 없는 그림'}」에 답하기` : to === undefined ? (letter ? '편지 고치기' : '새 편지') : to === null ? '링크로 보내기' : `${name}에게`;
   $('keepRow').hidden = to === undefined;
   $('keepTxt').innerHTML = letter ? '<b>보관함의 편지도 이렇게 고치기</b><br>끄면 이번에 보내는 편지만 바뀌어요.' : '<b>보관함에도 넣어 두기</b><br>나중에 다시 보내거나 링크로 보낼 수 있어요.';
   $('keep').checked = !letter;
@@ -701,6 +752,7 @@ $('cNext').addEventListener('click', async () => {
       const row = { sender: me.id, recipient: cm.to, kind: 'art', context: fields.context, words: fields.words, image_path };
       if (fields.fragile) row.fragile = true;
       if (letter) row.letter_id = letter.id;
+      if (cm.replyTo && cm.to === cm.replyTo.sender) row.reply_to = cm.replyTo.id;
       const { data: m, error } = await sb.from('messages').insert(row).select().single();
       if (error) throw error;
       made.length = 0; if (!msgs.some(x => x.id === m.id)) msgs.push(m);
@@ -724,7 +776,8 @@ $('cNext').addEventListener('click', async () => {
   } catch (err) {
     if (made.length) sb.storage.from('letters').remove(made).catch(() => {});
     const m = String(err?.message || err?.error || err || '');
-    if (/public\.letters|"letters"|letter_id|letter_links|"recipient"/i.test(m)) toast('보관함과 링크를 쓰려면 Supabase에서 0005_letter_box.sql을 먼저 실행해 주세요.');
+    if (/reply_to/i.test(m)) toast('그림으로 답하기를 쓰려면 Supabase에서 0007_reply.sql을 먼저 실행해 주세요.');
+    else if (/public\.letters|"letters"|letter_id|letter_links|"recipient"/i.test(m)) toast('보관함과 링크를 쓰려면 Supabase에서 0005_letter_box.sql을 먼저 실행해 주세요.');
     else if (/fragile/i.test(m)) toast('닳는 편지를 쓰려면 Supabase에서 0003_damage.sql을 먼저 실행해 주세요. 체크를 끄면 바로 보낼 수 있어요.');
     else toast('잘 되지 않았어요: ' + (m || '알 수 없는 오류'));
   } finally { btn.disabled = false; btn.textContent = label; }

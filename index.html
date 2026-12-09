@@ -292,6 +292,16 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
 @keyframes rise{to{opacity:1;transform:none}}
 /* 움직임 줄이기를 켠 기기에서는 글이 서서히 떠오르지 않으니, 처음부터 보이게 */
 @media (prefers-reduced-motion:reduce){.rwords span{opacity:1;transform:none}}
+.rre{font-size:13px;color:#a8949a;margin:0 0 14px}
+.or{margin-top:44px;padding-top:28px;border-top:1px solid #2e2427}
+.replyList{display:flex;flex-direction:column;gap:8px;margin:0 0 18px}
+.replyList button{background:transparent;border:1px solid #3d3033;border-radius:12px;color:#efe3dd;padding:10px 14px;min-height:44px}
+.env .re{font-size:12px;color:var(--mute);margin:0 0 6px}
+.lreply{margin:6px 0 10px 12px;padding:10px;border-left:2px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.lreply .thumb{width:auto;height:auto;max-width:100%;border:0;background:none}
+.lreply .thumb img{max-height:40vh;width:auto;max-width:100%;object-fit:contain;border-radius:8px}
+.lreply p{margin:0;white-space:pre-wrap;font-size:14px}
+.lreply .pv{color:var(--mute);font-size:13px}
 .rnext{margin-top:34px;align-self:center;background:transparent;color:#efe3dd;border-color:#3d3033}
 #stage3{position:absolute;inset:0;background:#000}
 #rView{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
@@ -303,9 +313,9 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
 #s3msg{position:absolute;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom));text-align:center;color:#8a7f7b;font-size:14px;pointer-events:none;transition:opacity 1.2s;padding:0 20px}
 </style>
 <section class="sheet" id="reader" hidden aria-label="그림 편지 읽기">
-  <div class="shead"><button class="ghost" id="rClose">닫기</button><div class="tabs" id="rTabs"><span>맥락</span><span>설명</span><span>그림</span><span>이름</span></div><span style="width:44px"></span></div>
+  <div class="shead"><button class="ghost" id="rClose">닫기</button><div class="tabs" id="rTabs"><span>맥락</span><span>설명</span><span>그림</span><span>답</span></div><span style="width:44px"></span></div>
   <div class="rbody">
-    <div class="rpage" id="r0"><div class="in"><h2 class="rtitle" id="rTitle"></h2><p class="rby" id="rBy"></p><div class="rctx" id="rCtx"></div></div><button class="pill rnext" data-go="1">작품 설명 읽기</button></div>
+    <div class="rpage" id="r0"><div class="in"><p class="rre" id="rRe" hidden></p><h2 class="rtitle" id="rTitle"></h2><p class="rby" id="rBy"></p><div class="rctx" id="rCtx"></div></div><button class="pill rnext" data-go="1">작품 설명 읽기</button></div>
     <div class="rpage" id="r1" hidden><div class="in"><div class="rwords" id="rWords"></div></div><button class="pill rnext" data-go="2">그림 보기 · 곁눈으로만</button></div>
     <div id="stage3" hidden>
       <canvas id="rView" aria-label="곁눈으로만 보이는 그림"></canvas>
@@ -313,7 +323,7 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
         <button class="pill" id="camBtn">카메라로 보기</button><button class="pill" id="ptrBtn">손가락으로 보기</button><p id="gateMsg" style="margin:6px 0 0;font-size:13px"></p></div></div>
       <div id="s3msg"></div>
       <div id="wearMeter" hidden></div>
-      <button class="pill" id="toName" data-go="3" hidden>이름 짓기 →</button>
+      <button class="pill" id="toName" data-go="3" hidden>답하기 →</button>
     </div>
     <div class="rpage" id="r3" hidden><div class="in" style="text-align:center">
       <div id="nameForm" hidden>
@@ -327,11 +337,16 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
         <p class="namehint" id="nameNote"></p>
         <button class="pill rnext" data-go="2" style="margin:0">그림 다시 보기</button>
       </div>
+      <div id="replyOr" class="or" hidden>
+        <p class="namehint" id="replyLead"></p>
+        <div id="replyList" class="replyList"></div>
+        <button class="pill rnext" id="replyBtn" style="margin:0">나도 그림으로 답하기</button>
+      </div>
     </div></div>
   </div>
 </section>
 
 <div id="toast" role="status"></div>
-<script type="module" src="app.js?v=2612092100"></script>
+<script type="module" src="app.js?v=2612092230"></script>
 </body>
 </html>

@@ -4,6 +4,7 @@
 //   { key, action: "stage", stage }               몇 단계까지 열었는지 (줄어들지 않아요)
 //   { key, action: "wear", w, h, cells }          닳는 편지가 닳은 자리 (줄어들지 않아요)
 //   { key, action: "name", name }                 그림까지 본 사람이 그림의 이름을 지어요 (한 번만)
+//   { key, action: "reply", image, context }      그림까지 본 사람이 그림으로 답해요 (image: JPEG base64, 링크 하나에 다섯 장까지)
 import { createClient } from "npm:@supabase/supabase-js@2.119.2";
 import webpush from "npm:web-push@3.6.7";
 
@@ -25,6 +26,9 @@ function serviceKey(): string {
   } catch (_) { return ""; }
 }
 
+const MAX_REPLIES = 5;
+const MAX_REPLY_BYTES = 4_000_000;
+
 // 보낸 사람의 기기로 알림 (알림 설정이 없으면 조용히 넘어가요)
 // deno-lint-ignore no-explicit-any
 async function tellSender(admin: any, userId: string, body: string) {
@@ -41,6 +45,12 @@ async function tellSender(admin: any, userId: string, body: string) {
       if (code === 404 || code === 410) await admin.from("push_subscriptions").delete().eq("endpoint", s.endpoint);
     }
   }));
+}
+
+// deno-lint-ignore no-explicit-any
+async function countReplies(admin: any, messageId: string): Promise<number> {
+  const { count } = await admin.from("link_replies").select("id", { count: "exact", head: true }).eq("message_id", messageId);
+  return count ?? 0;
 }
 
 const b64ToBytes = (s: string) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
@@ -77,6 +87,7 @@ Deno.serve(async (req) => {
         fragile: !!m.fragile, created_at: m.created_at,
         image: signed?.data?.signedUrl ?? null,
         damage: dmg ?? null, stage: link.stage,
+        replies: await countReplies(admin, m.id),
       });
     }
 
@@ -117,6 +128,25 @@ Deno.serve(async (req) => {
       if (!done) return json({ error: "already_named" }, 409);
       await tellSender(admin, m.sender, `링크로 보낸 그림에 이름이 생겼어요 · ${name}`).catch(() => {});
       return json({ named: name });
+    }
+
+    if (action === "reply") {
+      if (link.stage < 3) return json({ error: "not_seen" }, 400);
+      if (await countReplies(admin, m.id) >= MAX_REPLIES) return json({ error: "too_many" }, 409);
+      let bytes: Uint8Array;
+      try { bytes = b64ToBytes(String(body.image ?? "")); } catch (_) { return json({ error: "bad_image" }, 400); }
+      // JPEG 인지 첫 바이트로 확인해요
+      if (bytes.length < 100 || bytes.length > MAX_REPLY_BYTES || bytes[0] !== 0xff || bytes[1] !== 0xd8) return json({ error: "bad_image" }, 400);
+      const context = String(body.context ?? "").trim().slice(0, 1200);
+      // 처음 편지를 보낸 사람의 폴더에 두어야 그 사람이 열 수 있어요
+      const path = `${m.sender}/link-replies/${crypto.randomUUID()}.jpg`;
+      const up = await admin.storage.from("letters").upload(path, bytes, { contentType: "image/jpeg" });
+      if (up.error) return json({ error: up.error.message }, 500);
+      const { error } = await admin.from("link_replies").insert({ message_id: m.id, context: context || null, image_path: path });
+      if (error) { await admin.storage.from("letters").remove([path]).catch(() => {}); return json({ error: error.message }, 500); }
+      const label = m.named ?? m.title;
+      await tellSender(admin, m.sender, `링크로 보낸 그림에 그림으로 답이 왔어요${label ? " · " + label : ""}`).catch(() => {});
+      return json({ replies: await countReplies(admin, m.id) });
     }
 
     return json({ error: "action" }, 400);
