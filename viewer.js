@@ -13,10 +13,6 @@ const T = {
   core: .35, reveal: 2.0, decay: .07, decayStill: .48, fovEat: 2.5,
   wear: .55,      // 똑바로 볼 때 장면이 닳는 빠르기 (1초에 중심이 55%씩)
   wearR: .14,     // 닳는 자리의 크기 (화면 짧은 변 대비)
-  // 스쳐 지나갈 때: 시선이 빠르게 지나간 자리는 아주 잠깐 원래 화질로 보였다가 다시 흐려져요
-  flash: 3,       // 스치는 순간 또렷해지는 정도 (움직임이 클수록 더, 1을 넘으면 꽉 차요)
-  flashFade: 2.5, // 다시 흐려지는 빠르기 (2.5면 0.4초쯤)
-  flashMax: .85,  // 가장 또렷할 때의 진하기 (1이면 원본 그대로)
 };
 export const DMG_W = 48; // 훼손 지도의 가로 칸 수 (세로는 장면 비율대로)
 
@@ -29,9 +25,7 @@ export function makeViewer(view) {
   const tmp = document.createElement('canvas'), tx = tmp.getContext('2d');
   const mc = document.createElement('canvas'), mx = mc.getContext('2d');
   let W = 1, H = 1, SW = 1, SH = 1, dpr = 1, fit = { x: 0, y: 0, w: 0, h: 0 }, blurs = [], baseBlur = null;
-  const MW = 40; let MH = 40, mask = new Float32Array(MW * MH), sharp = new Float32Array(MW * MH);
-  const fc = document.createElement('canvas'), fx = fc.getContext('2d'); // 스쳐 간 자리 지도
-  const hd = document.createElement('canvas'), hx = hd.getContext('2d');  // 스쳐 간 자리를 화면 해상도 그대로
+  const MW = 40; let MH = 40, mask = new Float32Array(MW * MH);
   let mode = 'ptr', gx = .5, gy = .5, pgx = .5, pgy = .5, motion = 0, present = false, eyeJolt = 0, veil = 1;
   let run = false, last = 0, raf = 0;
   // 훼손: 장면 위의 칸마다 0(온전)~1(지워짐). 줄어들지 않아요.
@@ -70,7 +64,7 @@ export function makeViewer(view) {
     const s = Math.min(SW / W, SH / H); fit = { w: W * s, h: H * s, x: (SW - W * s) / 2, y: (SH - H * s) / 2 };
     tmp.width = SW; tmp.height = SH;
     buildBlurs();
-    MH = Math.max(8, Math.round(MW * SH / SW)); mask = new Float32Array(MW * MH); sharp = new Float32Array(MW * MH); mc.width = MW; mc.height = MH;
+    MH = Math.max(8, Math.round(MW * SH / SW)); mask = new Float32Array(MW * MH); mc.width = MW; mc.height = MH;
   }
   function buildBlurs() {
     baseBlur = blurAt(T.base);
@@ -95,14 +89,12 @@ export function makeViewer(view) {
     const dec = dt * (T.decay + T.decayStill * (present ? 1 - motion : 1));
     for (let j = 0; j < MH; j++) for (let i = 0; i < MW; i++) {
       const k = j * MW + i, d = Math.hypot((i + .5) * cw - gx * SW, (j + .5) * ch - gy * SH) / short;
-      let v = mask[k] - dec, f = sharp[k] - T.flashFade * dt;
+      let v = mask[k] - dec;
       if (present) {
-        const ringK = Math.exp(-(((d - T.ring) / T.ringW) ** 2));
-        v += ringK * motion * T.reveal * dt;
+        v += Math.exp(-(((d - T.ring) / T.ringW) ** 2)) * motion * T.reveal * dt;
         v -= Math.exp(-((d / (T.ring * .55)) ** 2)) * T.fovEat * dt;
-        f = Math.max(f, ringK * motion * T.flash); // 스치는 순간 바로 또렷하게, 그다음 천천히 흐려져요
       }
-      mask[k] = clamp(v); sharp[k] = clamp(f);
+      mask[k] = clamp(v);
     }
     // 똑바로 보려는 자리(시선의 한가운데)부터 장면이 닳아요. 되돌아오지 않아요.
     if (wear && dmg && present) {
@@ -142,19 +134,6 @@ export function makeViewer(view) {
     const id = mx.createImageData(MW, MH);
     for (let k = 0; k < mask.length; k++) id.data[k * 4 + 3] = Math.round((1 - mask[k]) * 255);
     mx.putImageData(id, 0, 0); vx.imageSmoothingEnabled = true; vx.globalAlpha = T.hide; vx.drawImage(mc, 0, 0, SW, SH); vx.globalAlpha = 1;
-    // 스쳐 간 자리만 잠깐 원래 화질로 (어둠 위에 그려서, 그 순간만큼은 보여요)
-    let anyF = false; for (let k = 0; k < sharp.length; k++) if (sharp[k] > .01) { anyF = true; break; }
-    if (anyF) {
-      if (fc.width !== MW || fc.height !== MH) { fc.width = MW; fc.height = MH; }
-      const fd = fx.createImageData(MW, MH);
-      for (let k = 0; k < sharp.length; k++) fd.data[k * 4 + 3] = Math.round(Math.min(1, sharp[k] * 1.4) * T.flashMax * 255);
-      fx.putImageData(fd, 0, 0);
-      if (hd.width !== view.width || hd.height !== view.height) { hd.width = view.width; hd.height = view.height; }
-      hx.globalCompositeOperation = 'source-over'; hx.clearRect(0, 0, hd.width, hd.height); hx.imageSmoothingQuality = 'high';
-      hx.drawImage(src, fit.x * dpr, fit.y * dpr, fit.w * dpr, fit.h * dpr);
-      hx.globalCompositeOperation = 'destination-in'; hx.imageSmoothingEnabled = true; hx.drawImage(fc, 0, 0, hd.width, hd.height);
-      vx.setTransform(1, 0, 0, 1, 0, 0); vx.drawImage(hd, 0, 0); vx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    }
     vx.fillStyle = `rgba(0,0,0,${T.dim})`; vx.fillRect(0, 0, SW, SH);
     if (veil > .003) { vx.fillStyle = `rgba(0,0,0,${veil})`; vx.fillRect(0, 0, SW, SH); }
   }
