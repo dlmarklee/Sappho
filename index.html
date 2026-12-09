@@ -179,6 +179,7 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
 #thread{padding:18px 16px 24px;display:flex;flex-direction:column;gap:14px}
 .row{display:flex;flex-direction:column;align-items:flex-start;gap:4px;max-width:86%}
 .row.mine{align-self:flex-end;align-items:flex-end}
+.row.mine .meta{justify-content:flex-end;text-align:right}
 .bub{padding:10px 14px;border-radius:18px 18px 18px 6px;background:var(--paper);border:1px solid var(--line);white-space:pre-wrap;overflow-wrap:anywhere}
 .mine .bub{background:var(--mine);color:var(--mineInk);border-color:transparent;border-radius:18px 18px 6px 18px}
 .meta{font-size:13px;color:var(--mute);padding:0 6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
@@ -188,8 +189,9 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
 .env .sl{position:absolute;left:50%;top:44px;width:34px;height:34px;margin-left:-17px;border-radius:50%;background:var(--seal);color:#fff8f3;display:grid;place-items:center;font:700 15px "Gowun Batang",serif;box-shadow:0 2px 0 color-mix(in srgb,var(--seal) 60%,#000)}
 .env .body{padding:22px 16px 14px}
 .env .t{font:400 28px/1.1 "Nanum Pen Script",cursive;margin:0 0 6px;overflow-wrap:anywhere}
+.env .by{font-size:12px;color:var(--mute);margin:0 0 10px}
 .env .t.wait{font:400 15px/1.6 "Gowun Batang",serif;color:var(--mute);margin:6px 0 8px}
-.steps{display:flex;gap:6px;font-size:13px;color:var(--mute)}
+.steps{display:flex;flex-wrap:wrap;gap:5px;font-size:13px;color:var(--mute)}
 .steps span{padding:2px 8px;border-radius:999px;border:1px solid var(--line)}
 .steps span.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 .bar{display:flex;gap:8px;align-items:flex-end;padding:10px 12px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);background:var(--bg)}
@@ -330,6 +332,6 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
 </section>
 
 <div id="toast" role="status"></div>
-<script type="module" src="app.js?v=2612091900"></script>
+<script type="module" src="app.js?v=2612091930"></script>
 </body>
 </html>

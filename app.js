@@ -362,11 +362,12 @@ function renderChat(jump) {
       b.append(el('div', 'flap'), el('div', 'sl', 'S'));
       if (m.fragile) b.append(el('span', 'tag', '닳는 편지'));
       const body = el('div', 'body'); body.append(el('p', 't' + (nm2 ? '' : ' wait'), nm2 || waitName));
+      if (m.named) body.append(el('p', 'by', mine ? '받는 사람이 지은 이름' : '내가 지은 이름'));
       const st = el('div', 'steps'); ['맥락', '설명', '그림', '이름'].forEach((n, i) => st.append(el('span', (i < 3 ? i < theirStage : !!m.named) ? 'on' : '', n)));
       body.append(st); b.append(body); b.addEventListener('click', () => openLetter(m)); row.append(b);
     } else row.append(el('div', 'bub', m.body || ''));
     const meta = el('div', 'meta'); meta.append(el('span', null, hm(m.created_at)));
-    if (mine && !self) meta.append(el('span', null, m.kind === 'art' ? '· ' + (m.named ? '이름을 지어 주었어요' : STAGE[theirStage]) : (theirStage ? '· 읽음' : '')));
+    if (mine && !self) meta.append(el('span', null, m.kind === 'art' ? '· ' + (m.named ? '이름을 받았어요' : STAGE[theirStage]) : (theirStage ? '· 읽음' : '')));
     if (m.kind === 'art') { const lv = Math.round(damageLevel(damage[m.id]) * 100); if (lv) meta.append(el('span', null, `· ${lv}% 지워짐`)); }
     if (mine) {
       const d2 = el('button', 'ghost', '지우기'); let armed = 0;
