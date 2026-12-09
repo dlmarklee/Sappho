@@ -1,6 +1,7 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY } from './config.js?v=2612091900';
 import { makeViewer, damageLevel } from './viewer.js?v=2612091900';
+import { openCollage } from './collage.js?v=2612092330';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -499,7 +500,7 @@ function showReplyState() {
   $('replyBtn').hidden = !receiving;
   $('replyBtn').textContent = list.length ? '그림 한 장 더 건네기' : '나도 그림으로 답하기';
   $('replyLead').innerHTML = receiving
-    ? (list.length ? `그림 ${list.length}장으로 답했어요.` : `이름 대신, 또는 이름과 함께<br>${other ? other + '님께' : ''} 그림으로 답할 수 있어요.`)
+    ? (list.length ? `그림 ${list.length}장으로 답했어요.` : `이름이 잘 떠오르지 않거나 정말 모르겠다면,<br>이름 대신 ${other ? other + '님께 ' : ''}그림이나 사진으로 답해도 괜찮아요.`)
     : `${other ? other + '님이' : '받는 사람이'} 그림으로 답했어요.`;
   list.forEach(r => {
     const b = el('button', null, `${nameOf(r) || '이름 없는 그림'} · ${shortWhen(r.created_at)}`);
@@ -661,6 +662,7 @@ const prev = makeViewer($('prevView'));
 let cs = 0, pic = null, cm = {}; // pic: { blob?, url, canvas?, path? }
 function showPicked() {
   const d = $('dropTxt'); d.textContent = '';
+  $('collageBtn').textContent = pic?.collage ? '콜라주 이어서 고치기' : '사진 여러 장으로 콜라주 만들기';
   if (!pic) { d.innerHTML = '그림이나 사진을 고르세요<br><small>받는 사람은 이걸 마지막에, 곁눈으로만 봐요</small>'; return; }
   const im = new Image(); im.src = pic.url; im.alt = '고른 그림'; d.append(im);
 }
@@ -775,6 +777,10 @@ function shrink(file, max) {
     im.onerror = no; im.src = u;
   });
 }
+// 콜라주: 사진 여러 장을 한 장으로 붙여서 편지의 그림으로 써요. 다시 누르면 이어서 고쳐요.
+$('collageBtn').addEventListener('click', () => {
+  openCollage({ initial: pic?.collage || null, onDone: ({ blob, url, canvas, collage }) => { pic = { blob, url, canvas, collage }; $('file').value = ''; showPicked(); } });
+});
 $('file').addEventListener('change', async e => {
   const f = e.target.files[0]; if (!f) return;
   try {
