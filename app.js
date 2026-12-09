@@ -34,7 +34,6 @@ let reads = {};         // message_id -> { user_id: stage }
 let damage = {};        // message_id -> 그림이 닳은 정도 (letter_damage)
 let links = {};         // message_id -> 링크로 보낸 편지 (letter_links, 내가 보낸 것만)
 let box = [];           // 그림 편지 보관함 (letters, 내 것만)
-let linkReplies = {};   // message_id -> 링크로 받은 사람이 그림으로 답한 것들 (link_replies)
 let openId = null;      // friend whose chat is open
 let channel = null;
 
@@ -138,9 +137,6 @@ async function loadMessages() {
   }
   const { data: ls } = await sb.from('letter_links').select('*');
   links = {}; (ls || []).forEach(x => { links[x.message_id] = x; });
-  // 0007_reply.sql 을 아직 실행하지 않았으면 조용히 비워 둬요
-  const { data: lr } = await sb.from('link_replies').select('*').order('created_at');
-  linkReplies = {}; (lr || []).forEach(x => { (linkReplies[x.message_id] = linkReplies[x.message_id] || []).push(x); });
 }
 async function loadBox() {
   const { data } = await sb.from('letters').select('*').order('updated_at', { ascending: false });
@@ -172,11 +168,6 @@ function subscribe() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'letter_links' }, p => {
       if (p.eventType === 'DELETE') { if (p.old?.message_id) delete links[p.old.message_id]; }
       else if (p.new?.message_id) links[p.new.message_id] = p.new;
-      refresh();
-    })
-    .on('postgres_changes', { event: '*', schema: 'public', table: 'link_replies' }, p => {
-      if (p.eventType === 'DELETE') { Object.keys(linkReplies).forEach(k => { linkReplies[k] = linkReplies[k].filter(x => x.id !== p.old?.id); }); }
-      else if (p.new?.message_id) { const a = (linkReplies[p.new.message_id] = linkReplies[p.new.message_id] || []); if (!a.some(x => x.id === p.new.id)) a.push(p.new); }
       refresh();
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'friendships' }, async () => { await loadFriends(); refresh(); })
@@ -366,7 +357,7 @@ function renderChat(jump) {
     const mine = m.sender === me.id, row = el('div', 'row' + (mine ? ' mine' : ''));
     const theirStage = mine ? (reads[m.id]?.[openId] || 0) : (reads[m.id]?.[me.id] || 0);
     if (m.kind === 'art') {
-      const nm2 = nameOf(m), waitName = mine && !self ? '이름을 기다리는 그림' : '이름 없는 그림';
+      const nm2 = nameOf(m), waitName = mine && !self && !m.reply_to ? '이름을 기다리는 그림' : '이름 없는 그림';
       const b = el('button', 'env'); b.setAttribute('aria-label', `그림 편지 열기: ${nm2 || waitName}`);
       b.append(el('div', 'flap'), el('div', 'sl', 'S'));
       if (m.fragile) b.append(el('span', 'tag', '닳는 편지'));
@@ -374,7 +365,7 @@ function renderChat(jump) {
       if (m.reply_to) { const o = msgs.find(x => x.id === m.reply_to); body.append(el('p', 're', `↩ 「${nameOf(o) || '이름 없는 그림'}」에 그림으로 답했어요`)); }
       body.append(el('p', 't' + (nm2 ? '' : ' wait'), nm2 || waitName));
       if (m.named) body.append(el('p', 'by', mine ? '받는 사람이 지은 이름' : '내가 지은 이름'));
-      const st = el('div', 'steps'); ['맥락', '설명', '그림', '답'].forEach((n, i) => st.append(el('span', (i < 3 ? i < theirStage : !!m.named || repliesTo(m).length > 0) ? 'on' : '', n)));
+      const st = el('div', 'steps'); (m.reply_to ? ['맥락', '설명', '그림'] : ['맥락', '설명', '그림', '답']).forEach((n, i) => st.append(el('span', (i < 3 ? i < theirStage : !!m.named || repliesTo(m).length > 0) ? 'on' : '', n)));
       body.append(st); b.append(body); b.addEventListener('click', () => openLetter(m)); row.append(b);
     } else row.append(el('div', 'bub', m.body || ''));
     const meta = el('div', 'meta'); meta.append(el('span', null, hm(m.created_at)));
@@ -413,6 +404,7 @@ function openLetter(m) {
   cur = m; curImg = null; $('nameIn').value = '';
   $('rCtx').textContent = m.context || ''; showName();
   const orig = m.reply_to && msgs.find(x => x.id === m.reply_to);
+  $('rTabs').children[3].hidden = !!m.reply_to;
   $('rRe').hidden = !m.reply_to; $('rRe').textContent = m.reply_to ? `↩ 「${nameOf(orig) || '이름 없는 그림'}」에 그림으로 답한 편지예요` : '';
   const w = $('rWords'); w.textContent = '';
   (m.words || '').split('\n').forEach((line, i) => { const s = el('span', null, line || ' '); s.style.animationDelay = (i * .9) + 's'; w.append(s); });
@@ -477,13 +469,13 @@ $('ptrBtn').addEventListener('click', () => { if (!curImg) return; viewer.usePoi
 /* ---------- 이름: 그림이 무엇인지는 받는 사람이 정해요 ---------- */
 let nameBtnT = 0;
 // 그림을 열고 잠시 바라본 뒤에야 이름 짓기로 넘어갈 수 있어요
-new MutationObserver(() => { if ($('gate').hidden && !$('stage3').hidden) { clearTimeout(nameBtnT); nameBtnT = setTimeout(() => { if (!$('stage3').hidden) $('toName').hidden = false; }, 6000); } }).observe($('gate'), { attributes: true, attributeFilter: ['hidden'] });
+new MutationObserver(() => { if ($('gate').hidden && !$('stage3').hidden) { clearTimeout(nameBtnT); nameBtnT = setTimeout(() => { if (!$('stage3').hidden && !cur?.reply_to) $('toName').hidden = false; }, 6000); } }).observe($('gate'), { attributes: true, attributeFilter: ['hidden'] });
 function showName() {
   if (!cur) return;
   const receiving = cur.recipient === me.id && cur.sender !== me.id, nm = nameOf(cur);
   const other = people[receiving ? cur.sender : cur.recipient]?.display_name || '';
   $('rTitle').textContent = nm || '이름 없는 그림'; $('rTitle').classList.toggle('wait', !nm);
-  $('rBy').textContent = cur.named ? (receiving ? '내가 지은 이름' : `${other ? other + '님이' : '받는 사람이'} 지은 이름`)
+  $('rBy').textContent = cur.reply_to ? '' : cur.named ? (receiving ? '내가 지은 이름' : `${other ? other + '님이' : '받는 사람이'} 지은 이름`)
     : nm ? '' : receiving ? '이 그림의 이름은 마지막에 당신이 지어요' : '이름은 받는 사람이 지어요';
   const canName = receiving && !cur.named;
   $('nameForm').hidden = !canName; $('nameDone').hidden = canName;
@@ -503,7 +495,7 @@ function showReplyState() {
   const receiving = cur.recipient === me.id && cur.sender !== me.id, self = cur.sender === me.id && cur.recipient === me.id;
   const list = repliesTo(cur), box2 = $('replyList'); box2.textContent = '';
   const other = people[receiving ? cur.sender : cur.recipient]?.display_name || '';
-  $('replyOr').hidden = self || cur.recipient == null || (!receiving && !list.length);
+  $('replyOr').hidden = self || !!cur.reply_to || cur.recipient == null || (!receiving && !list.length);
   $('replyBtn').hidden = !receiving;
   $('replyBtn').textContent = list.length ? '그림 한 장 더 건네기' : '나도 그림으로 답하기';
   $('replyLead').innerHTML = receiving
@@ -516,7 +508,7 @@ function showReplyState() {
   });
 }
 $('replyBtn').addEventListener('click', async () => {
-  if (!cur) return;
+  if (!cur || cur.reply_to) return;
   const to = cur.sender, replyTo = cur;
   if (!friends.some(f => f.other === to && f.status === 'accepted')) return toast('친구 사이일 때만 그림으로 답할 수 있어요');
   await flushWear(); viewer.stop(); $('reader').hidden = true;
@@ -529,7 +521,7 @@ $('nameBtn').addEventListener('click', async () => {
   btn.disabled = false;
   if (error) {
     const e = String(error.message || '');
-    return toast(/not_seen/.test(e) ? '그림을 먼저 봐 주세요' : /already_named/.test(e) ? '이미 이름이 지어진 그림이에요' : /name_letter|function/i.test(e) ? '이름 짓기를 쓰려면 Supabase에서 0006_naming.sql을 먼저 실행해 주세요.' : '이름을 짓지 못했어요');
+    return toast(/not_seen/.test(e) ? '그림을 먼저 봐 주세요' : /is_reply/.test(e) ? '답장으로 온 그림에는 이름을 짓지 않아요' : /already_named/.test(e) ? '이미 이름이 지어진 그림이에요' : /name_letter|function/i.test(e) ? '이름 짓기를 쓰려면 Supabase에서 0006_naming.sql을 먼저 실행해 주세요.' : '이름을 짓지 못했어요');
   }
   cur = { ...cur, named: data || v, named_at: new Date().toISOString() };
   msgs = msgs.map(m => m.id === cur.id ? { ...m, named: cur.named, named_at: cur.named_at } : m);
@@ -615,17 +607,6 @@ function renderBoxLetter() {
         msgs = msgs.filter(x => x.id !== m.id); delete links[m.id]; renderBoxLetter(); toast('링크를 거두었어요. 이제 그 링크로는 열 수 없어요');
       });
       row.append(again, cutB);
-      const rs = linkReplies[m.id] || [];
-      if (rs.length) {
-        c.append(row);
-        rs.forEach(r => {
-          const f = el('div', 'lreply');
-          f.append(el('div', 'pv', `그림으로 온 답 · ${shortWhen(r.created_at)}`), thumb(r.image_path));
-          if (r.context) f.append(el('p', null, r.context));
-          c.append(f);
-        });
-        return;
-      }
     } else if (!linkMsg) {
       const go2 = el('button', 'ghost', '대화방'); go2.addEventListener('click', () => { $('boxSheet').hidden = true; location.hash = 'chat-' + m.recipient; });
       row.append(go2);
