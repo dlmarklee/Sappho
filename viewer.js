@@ -4,7 +4,12 @@ const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
 
 const T = {
   ring: .26, ringW: .13,       // 빛이 모이는 고리의 거리와 폭 (화면 짧은 변 대비)
-  holeCam: 1.24, holePtr: .62, // 시선 주변 어두운 원의 크기
+  holeCam: .72, holePtr: .62,  // 시선 주변 어두운 원의 크기
+  // 카메라로 볼 때만: 눈은 손가락만큼 빨리 움직이지 못하고, 시선 읽기도 조금씩 흔들려서 따로 맞춰요
+  ringCam: .31, ringWCam: .15, // 드러나는 고리를 어두운 원의 가장자리에 걸리게
+  camMove: 2.6,                // 눈의 작은 움직임도 손가락의 휙 넘김만큼 쳐 줘요
+  decayStillCam: .2,           // 드러난 자리가 손가락보다 천천히 다시 어두워져요
+  wearCam: .28, dwellCam: .6,  // 닳는 편지: 더 천천히, 그리고 시선이 0.6초쯤 한 곳에 머물 때만 닳아요
   // 흐림: [줄이는 배율, 시선에서 닿는 거리]. 배율이 클수록 더 뭉개져요
   blur: [[8, 1.9], [17, 1.5], [34, 1.15]],
   base: 3,        // 그 밖의 모든 곳에 깔리는 장면의 흐림 (클수록 뭉개져요. 원본 그대로는 어디에도 나오지 않아요)
@@ -27,7 +32,7 @@ export function makeViewer(view) {
   let W = 1, H = 1, SW = 1, SH = 1, dpr = 1, fit = { x: 0, y: 0, w: 0, h: 0 }, blurs = [], baseBlur = null;
   const MW = 40; let MH = 40, mask = new Float32Array(MW * MH);
   let mode = 'ptr', gx = .5, gy = .5, pgx = .5, pgy = .5, motion = 0, present = false, eyeJolt = 0, veil = 1;
-  let run = false, last = 0, raf = 0;
+  let run = false, last = 0, raf = 0, still = 0;
   // 훼손: 장면 위의 칸마다 0(온전)~1(지워짐). 줄어들지 않아요.
   let plain = false, DW = DMG_W, DH = 32, dmg = null, wear = false, onWear = null, dmgDirty = false, lastCompose = 0;
 
@@ -83,27 +88,31 @@ export function makeViewer(view) {
   }
 
   function step(dt) {
-    const sp = Math.hypot(gx - pgx, (gy - pgy) * SH / SW) / Math.max(dt, 1e-3); pgx = gx; pgy = gy;
+    const cam = mode === 'cam';
+    const sp = Math.hypot(gx - pgx, (gy - pgy) * SH / SW) / Math.max(dt, 1e-3) * (cam ? T.camMove : 1); pgx = gx; pgy = gy;
     motion += (clamp(sp / 1.1 + eyeJolt) - motion) * clamp(dt * 8); eyeJolt *= Math.pow(.02, dt);
+    still = present && motion < .15 ? still + dt : 0;
     const short = Math.min(SW, SH), cw = SW / MW, ch = SH / MH;
-    const dec = dt * (T.decay + T.decayStill * (present ? 1 - motion : 1));
+    const ring = cam ? T.ringCam : T.ring, ringW = cam ? T.ringWCam : T.ringW;
+    const dec = dt * (T.decay + (cam ? T.decayStillCam : T.decayStill) * (present ? 1 - motion : 1));
     for (let j = 0; j < MH; j++) for (let i = 0; i < MW; i++) {
       const k = j * MW + i, d = Math.hypot((i + .5) * cw - gx * SW, (j + .5) * ch - gy * SH) / short;
       let v = mask[k] - dec;
       if (present) {
-        v += Math.exp(-(((d - T.ring) / T.ringW) ** 2)) * motion * T.reveal * dt;
-        v -= Math.exp(-((d / (T.ring * .55)) ** 2)) * T.fovEat * dt;
+        v += Math.exp(-(((d - ring) / ringW) ** 2)) * motion * T.reveal * dt;
+        v -= Math.exp(-((d / (ring * .55)) ** 2)) * T.fovEat * dt;
       }
       mask[k] = clamp(v);
     }
     // 똑바로 보려는 자리(시선의 한가운데)부터 장면이 닳아요. 되돌아오지 않아요.
-    if (wear && dmg && present) {
+    if (wear && dmg && present && (!cam || still > T.dwellCam)) {
+      const wr = cam ? T.wearCam : T.wear;
       const rr = T.wearR * short, cx = gx * SW, cy = gy * SH;
       for (let j = 0; j < DH; j++) for (let i = 0; i < DW; i++) {
         const px = fit.x + (i + .5) / DW * fit.w, py = fit.y + (j + .5) / DH * fit.h;
         const g = Math.exp(-((Math.hypot(px - cx, py - cy) / rr) ** 2));
         if (g < .02) continue;
-        const k = j * DW + i, nv = Math.min(1, dmg[k] + g * T.wear * dt);
+        const k = j * DW + i, nv = Math.min(1, dmg[k] + g * wr * dt);
         if (nv > dmg[k]) { dmg[k] = nv; dmgDirty = true; }
       }
     }
