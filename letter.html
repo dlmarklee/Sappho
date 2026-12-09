@@ -34,6 +34,16 @@ button{font:inherit;color:inherit;cursor:pointer}
 .rpage{position:absolute;inset:0;overflow-y:auto;padding:clamp(28px,8vh,80px) 22px 30px;display:flex;flex-direction:column;align-items:center}
 .rpage .in{max-width:560px;width:100%}
 .rtitle{font:400 clamp(44px,12vw,72px)/1.05 "Nanum Pen Script",cursive;margin:0 0 22px;overflow-wrap:anywhere}
+.rtitle.wait{font:400 22px/1.4 "Gowun Batang",serif;color:#8a7f7b;margin:0 0 6px}
+.rby{font-size:13px;color:#8a7f7b;margin:0 0 22px}
+.rtitle:not(.wait)+.rby{margin-top:-14px}
+.nameq{font:400 22px/1.5 "Gowun Batang",serif;margin:0 0 10px}
+.namehint{color:#a8949a;font-size:15px;line-height:1.8;margin:0 0 22px}
+.namein{width:100%;box-sizing:border-box;background:transparent;border:0;border-bottom:1px solid #5a4a4e;color:#efe3dd;font:400 clamp(36px,10vw,56px)/1.2 "Nanum Pen Script",cursive;padding:6px 2px;outline:none;text-align:center}
+.namein:focus{border-bottom-color:#efe3dd}
+.nameshown{font:400 clamp(44px,12vw,72px)/1.05 "Nanum Pen Script",cursive;margin:0 0 18px;overflow-wrap:anywhere;text-align:center}
+.nameshown.wait{font:400 22px/1.4 "Gowun Batang",serif;color:#8a7f7b}
+#toName{position:absolute;right:16px;bottom:calc(52px + env(safe-area-inset-bottom));background:rgba(18,13,15,.7);color:#efe3dd;border-color:#5a4a4e}
 .rctx{white-space:pre-wrap;color:#cdbdb6;font-size:17px;line-height:1.8}
 .rwords{font:400 19px/2 "Gowun Batang",serif;white-space:pre-wrap}
 .rwords span{display:block;opacity:0;transform:translateY(6px);animation:rise 1.4s forwards}
@@ -67,9 +77,9 @@ button{font:inherit;color:inherit;cursor:pointer}
   <p id="goneMsg">보낸 사람이 링크를 거두었거나, 주소가 잘못되었어요.</p></div></section>
 
 <section class="sheet" id="reader" hidden aria-label="그림 편지 읽기">
-  <div class="shead"><span class="brand">Sappho</span><div class="tabs" id="rTabs"><span>맥락</span><span>설명</span><span>그림</span></div><span class="from" id="rFrom"></span></div>
+  <div class="shead"><span class="brand">Sappho</span><div class="tabs" id="rTabs"><span>맥락</span><span>설명</span><span>그림</span><span>이름</span></div><span class="from" id="rFrom"></span></div>
   <div class="rbody">
-    <div class="rpage" id="r0"><div class="in"><h2 class="rtitle" id="rTitle"></h2><div class="rctx" id="rCtx"></div></div><button class="pill rnext" data-go="1">작품 설명 읽기</button></div>
+    <div class="rpage" id="r0"><div class="in"><h2 class="rtitle" id="rTitle"></h2><p class="rby" id="rBy"></p><div class="rctx" id="rCtx"></div></div><button class="pill rnext" data-go="1">작품 설명 읽기</button></div>
     <div class="rpage" id="r1" hidden><div class="in"><div class="rwords" id="rWords"></div></div>
       <div style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="pill rnext" data-go="0">맥락 다시 읽기</button><button class="pill rnext" data-go="2">그림 보기 · 곁눈으로만</button></div></div>
     <div id="stage3" hidden>
@@ -84,10 +94,25 @@ button{font:inherit;color:inherit;cursor:pointer}
         <p id="gateMsg" style="margin:6px 0 0;font-size:13px"></p></div></div>
       <div id="s3msg"></div>
       <div id="wearMeter" hidden></div>
+      <button class="pill" id="toName" data-go="3" hidden>이름 짓기 →</button>
     </div>
+    <div class="rpage" id="r3" hidden><div class="in" style="text-align:center">
+      <div id="nameForm" hidden>
+        <p class="nameq">이 그림에 이름을 지어 주세요</p>
+        <p class="namehint">보낸 사람은 그림을 그리기만 했어요. 이 그림이 무엇인지 정하는 일은 당신에게 맡겼어요.<br>한 번 지은 이름은 바꿀 수 없어요.</p>
+        <input class="namein" id="nameIn" maxlength="60" autocomplete="off" placeholder="이 그림의 이름" aria-label="그림의 이름">
+        <div style="margin-top:28px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="pill rnext" data-go="2" style="margin:0">그림 다시 보기</button><button class="pill rnext" id="nameBtn" style="margin:0">이 이름으로 부르기</button></div>
+        <p class="namehint" id="nameErr" style="margin-top:14px" role="status"></p>
+      </div>
+      <div id="nameDone" hidden>
+        <p class="nameshown" id="nameShown"></p>
+        <p class="namehint" id="nameNote"></p>
+        <button class="pill rnext" data-go="2" style="margin:0">그림 다시 보기</button>
+      </div>
+    </div></div>
   </div>
 </section>
 
-<script type="module" src="letter.js?v=2612082330"></script>
+<script type="module" src="letter.js?v=2612091900"></script>
 </body>
 </html>

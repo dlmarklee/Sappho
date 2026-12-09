@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm';
-import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY } from './config.js?v=2612082330';
-import { makeViewer, damageLevel } from './viewer.js?v=2612082330';
+import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY } from './config.js?v=2612091900';
+import { makeViewer, damageLevel } from './viewer.js?v=2612091900';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -14,6 +14,11 @@ const shortWhen = t => { const d = new Date(t); return d.toDateString() === new 
 const HUES = ['#9e2a2b', '#4a2e3a', '#7a4b5c', '#5b4a6b', '#8a5a44', '#3f5a5a'];
 const hue = id => HUES[[...id].reduce((a, c) => a + c.charCodeAt(0), 0) % HUES.length];
 const STAGE = ['아직 열지 않았어요', '맥락까지 읽었어요', '작품 설명까지 읽었어요', '그림까지 봤어요'];
+// 그림의 이름은 받는 사람이 지어요 (named). 예전 편지는 보낸 사람이 붙인 제목(title)이 남아 있어요.
+const nameOf = m => (m && (m.named || m.title)) || '';
+const firstLine = s => String(s || '').split('\n').map(x => x.trim()).find(Boolean) || '';
+const boxLabel = l => l.title || firstLine(l.context).slice(0, 30) || '이름 없는 그림';
+const artPreview = l => '그림 편지' + (nameOf(l) ? ` · ${nameOf(l)}` : '');
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('./sw.js').catch(() => {});
 
@@ -143,6 +148,10 @@ function subscribe() {
     .on('postgres_changes', { event: '*', schema: 'public', table: 'messages' }, p => {
       if (p.eventType === 'INSERT' && !msgs.some(m => m.id === p.new.id)) msgs.push(p.new);
       if (p.eventType === 'DELETE') msgs = msgs.filter(m => m.id !== p.old.id);
+      if (p.eventType === 'UPDATE' && p.new?.id) {
+        msgs = msgs.map(m => m.id === p.new.id ? { ...m, ...p.new } : m);
+        if (cur && cur.id === p.new.id) { cur = { ...cur, ...p.new }; showName(); }
+      }
       if (p.eventType === 'INSERT' && openId && p.new.sender === openId && document.visibilityState === 'visible') markTextsRead(openId);
       refresh();
     })
@@ -204,7 +213,7 @@ function renderHome() {
   {
     const b = el('button', 'item'), t = el('div', 'txt'), l = lastWith(me.id);
     const nm = el('div', 'nm', '나와의 채팅'); nm.append(el('small', null, '@' + me.handle)); t.append(nm);
-    t.append(el('div', 'pv', l ? (l.kind === 'art' ? `그림 편지 · ${l.title || ''}` : l.body) : '나에게 남기는 말과 그림'));
+    t.append(el('div', 'pv', l ? (l.kind === 'art' ? artPreview(l) : l.body) : '나에게 남기는 말과 그림'));
     const rt = el('div', 'rt'); if (l) rt.append(el('span', null, shortWhen(l.created_at)));
     b.append(avatar(me), t, rt); b.addEventListener('click', () => { location.hash = 'chat-' + me.id; });
     list.append(b);
@@ -214,7 +223,7 @@ function renderHome() {
       const p = people[f.other], b = el('button', 'item'), t = el('div', 'txt');
       const nm = el('div', 'nm', p?.display_name || '알 수 없음'); nm.append(el('small', null, '@' + (p?.handle || ''))); t.append(nm);
       const l = f.last;
-      t.append(el('div', 'pv', l ? (l.kind === 'art' ? `그림 편지 · ${l.title || ''}` : l.body) : '아직 나눈 말이 없어요'));
+      t.append(el('div', 'pv', l ? (l.kind === 'art' ? artPreview(l) : l.body) : '아직 나눈 말이 없어요'));
       const rt = el('div', 'rt'); if (l) rt.append(el('span', null, shortWhen(l.created_at)));
       const u = unreadFrom(f.other); if (u) rt.append(el('span', 'badge', String(u)));
       b.append(avatar(p), t, rt); b.addEventListener('click', () => { location.hash = 'chat-' + f.other; });
@@ -310,7 +319,7 @@ $('pushBtn').addEventListener('click', async () => {
   else enablePush();
 });
 $('pushNudgeBtn').addEventListener('click', enablePush);
-const notify = id => sb.functions.invoke('notify', { body: { message_id: id } }).catch(() => {});
+const notify = (id, extra = {}) => sb.functions.invoke('notify', { body: { message_id: id, ...extra } }).catch(() => {});
 
 /* ---------- chat ---------- */
 function openChat(id) {
@@ -348,15 +357,16 @@ function renderChat(jump) {
     const mine = m.sender === me.id, row = el('div', 'row' + (mine ? ' mine' : ''));
     const theirStage = mine ? (reads[m.id]?.[openId] || 0) : (reads[m.id]?.[me.id] || 0);
     if (m.kind === 'art') {
-      const b = el('button', 'env'); b.setAttribute('aria-label', `그림 편지 열기: ${m.title || '제목 없음'}`);
+      const nm2 = nameOf(m), waitName = mine && !self ? '이름을 기다리는 그림' : '이름 없는 그림';
+      const b = el('button', 'env'); b.setAttribute('aria-label', `그림 편지 열기: ${nm2 || waitName}`);
       b.append(el('div', 'flap'), el('div', 'sl', 'S'));
       if (m.fragile) b.append(el('span', 'tag', '닳는 편지'));
-      const body = el('div', 'body'); body.append(el('p', 't', m.title || '제목 없음'));
-      const st = el('div', 'steps'); ['맥락', '설명', '그림'].forEach((n, i) => st.append(el('span', i < theirStage ? 'on' : '', n)));
+      const body = el('div', 'body'); body.append(el('p', 't' + (nm2 ? '' : ' wait'), nm2 || waitName));
+      const st = el('div', 'steps'); ['맥락', '설명', '그림', '이름'].forEach((n, i) => st.append(el('span', (i < 3 ? i < theirStage : !!m.named) ? 'on' : '', n)));
       body.append(st); b.append(body); b.addEventListener('click', () => openLetter(m)); row.append(b);
     } else row.append(el('div', 'bub', m.body || ''));
     const meta = el('div', 'meta'); meta.append(el('span', null, hm(m.created_at)));
-    if (mine && !self) meta.append(el('span', null, m.kind === 'art' ? '· ' + STAGE[theirStage] : (theirStage ? '· 읽음' : '')));
+    if (mine && !self) meta.append(el('span', null, m.kind === 'art' ? '· ' + (m.named ? '이름을 지어 주었어요' : STAGE[theirStage]) : (theirStage ? '· 읽음' : '')));
     if (m.kind === 'art') { const lv = Math.round(damageLevel(damage[m.id]) * 100); if (lv) meta.append(el('span', null, `· ${lv}% 지워짐`)); }
     if (mine) {
       const d2 = el('button', 'ghost', '지우기'); let armed = 0;
@@ -388,8 +398,8 @@ async function sendText() {
 const viewer = makeViewer($('rView'));
 let cur = null, curImg = null;
 function openLetter(m) {
-  cur = m; curImg = null;
-  $('rTitle').textContent = m.title || '제목 없음'; $('rCtx').textContent = m.context || '';
+  cur = m; curImg = null; $('nameIn').value = '';
+  $('rCtx').textContent = m.context || ''; showName();
   const w = $('rWords'); w.textContent = '';
   (m.words || '').split('\n').forEach((line, i) => { const s = el('span', null, line || ' '); s.style.animationDelay = (i * .9) + 's'; w.append(s); });
   $('reader').hidden = false; go(0);
@@ -401,9 +411,11 @@ async function markStage(m, stage) {
 }
 async function go(n) {
   [...$('rTabs').children].forEach((s, i) => s.classList.toggle('on', i === n));
-  $('r0').hidden = n !== 0; $('r1').hidden = n !== 1; $('stage3').hidden = n !== 2;
+  $('r0').hidden = n !== 0; $('r1').hidden = n !== 1; $('stage3').hidden = n !== 2; $('r3').hidden = n !== 3;
   if (n === 1) $('rWords').querySelectorAll('span').forEach(s => { s.style.animation = 'none'; void s.offsetWidth; s.style.animation = ''; });
-  markStage(cur, n + 1);
+  markStage(cur, Math.min(n + 1, 3));
+  clearTimeout(nameBtnT); $('toName').hidden = true;
+  if (n === 3) showName();
   if (n === 2) {
     const receiving = cur.recipient === me.id && cur.sender !== me.id, fragile = !!cur.fragile, wears = receiving && fragile;
     const lv = Math.round(damageLevel(damage[cur.id]) * 100), base = '이 그림은 똑바로 보면 보이지 않아요. 곁눈으로만 볼 수 있어요.';
@@ -439,7 +451,7 @@ async function flushWear() {
 }
 addEventListener('pagehide', () => { flushWear(); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushWear(); });
-document.querySelectorAll('.rnext').forEach(b => b.addEventListener('click', () => go(+b.dataset.go)));
+document.querySelectorAll('#reader [data-go]').forEach(b => b.addEventListener('click', () => go(+b.dataset.go)));
 $('rClose').addEventListener('click', async () => { await flushWear(); viewer.stop(); $('reader').hidden = true; renderChat(); });
 function hint(msg) { const s = $('s3msg'); s.textContent = msg; s.style.opacity = 1; setTimeout(() => { if (s.textContent === msg) s.style.opacity = 0; }, 5000); }
 $('camBtn').addEventListener('click', async () => {
@@ -448,6 +460,40 @@ $('camBtn').addEventListener('click', async () => {
   catch (_) { $('gateMsg').textContent = '카메라를 열 수 없었어요. 손가락으로 볼 수 있어요.'; }
 });
 $('ptrBtn').addEventListener('click', () => { if (!curImg) return; viewer.usePointer(); $('gate').hidden = true; hint('누른 곳은 보이지 않아요. 누른 채로 움직이면 그 바깥이 잠깐 보여요.'); });
+/* ---------- 이름: 그림이 무엇인지는 받는 사람이 정해요 ---------- */
+let nameBtnT = 0;
+// 그림을 열고 잠시 바라본 뒤에야 이름 짓기로 넘어갈 수 있어요
+new MutationObserver(() => { if ($('gate').hidden && !$('stage3').hidden) { clearTimeout(nameBtnT); nameBtnT = setTimeout(() => { if (!$('stage3').hidden) $('toName').hidden = false; }, 6000); } }).observe($('gate'), { attributes: true, attributeFilter: ['hidden'] });
+function showName() {
+  if (!cur) return;
+  const receiving = cur.recipient === me.id && cur.sender !== me.id, nm = nameOf(cur);
+  const other = people[receiving ? cur.sender : cur.recipient]?.display_name || '';
+  $('rTitle').textContent = nm || '이름 없는 그림'; $('rTitle').classList.toggle('wait', !nm);
+  $('rBy').textContent = cur.named ? (receiving ? '내가 지은 이름' : `${other ? other + '님이' : '받는 사람이'} 지은 이름`)
+    : nm ? '' : receiving ? '이 그림의 이름은 마지막에 당신이 지어요' : '이름은 받는 사람이 지어요';
+  const canName = receiving && !cur.named;
+  $('nameForm').hidden = !canName; $('nameDone').hidden = canName;
+  if (!canName) {
+    $('nameShown').textContent = cur.named || '아직 이름이 없어요';
+    $('nameShown').classList.toggle('wait', !cur.named);
+    $('nameNote').textContent = cur.named ? `${receiving ? '내가' : (other ? other + '님이' : '받는 사람이')} ${shortWhen(cur.named_at || cur.created_at)}에 지은 이름이에요. 이제 이 그림은 이 이름으로 불려요.`
+      : cur.sender === me.id && cur.recipient === me.id ? '나와의 채팅에서는 이름을 짓지 않아요. 링크나 대화방으로 보내면 받는 사람이 지어요.'
+      : '받는 사람이 그림을 보고 이름을 지어 주면 여기에 남아요.';
+  }
+}
+$('nameBtn').addEventListener('click', async () => {
+  const v = $('nameIn').value.trim(); if (!v) return toast('이름을 적어 주세요');
+  const btn = $('nameBtn'); btn.disabled = true;
+  const { data, error } = await sb.rpc('name_letter', { p_message: cur.id, p_name: v });
+  btn.disabled = false;
+  if (error) {
+    const e = String(error.message || '');
+    return toast(/not_seen/.test(e) ? '그림을 먼저 봐 주세요' : /already_named/.test(e) ? '이미 이름이 지어진 그림이에요' : /name_letter|function/i.test(e) ? '이름 짓기를 쓰려면 Supabase에서 0006_naming.sql을 먼저 실행해 주세요.' : '이름을 짓지 못했어요');
+  }
+  cur = { ...cur, named: data || v, named_at: new Date().toISOString() };
+  msgs = msgs.map(m => m.id === cur.id ? { ...m, named: cur.named, named_at: cur.named_at } : m);
+  $('nameIn').value = ''; showName(); notify(cur.id, { named: true }); toast('이름을 지어 주었어요');
+});
 const imgCache = {};
 async function loadImage(path) {
   if (!path) throw new Error('no image');
@@ -473,7 +519,7 @@ function renderBox() {
   }
   box.forEach(async l => {
     const b = el('button', 'lcard'), t = el('div', 'txt');
-    t.append(el('div', 'lt', l.title || '제목 없음'));
+    t.append(el('div', 'lt', boxLabel(l)));
     const sent = sentFrom(l.id).length;
     t.append(el('div', 'pv', `${shortWhen(l.updated_at)} 고침` + (sent ? ` · ${sent}번 보냄` : ' · 아직 보내지 않았어요') + (l.fragile ? ' · 닳는 편지' : '')));
     b.append(await thumb(l.image_path), t);
@@ -492,7 +538,7 @@ function renderBoxLetter() {
   const l = box.find(x => x.id === openLetterId); if (!l) { $('boxSheet').hidden = true; return; }
   const c = $('bBody'); c.textContent = '';
   const pic2 = el('figure', 'stepPic'); pic2.append(thumb(l.image_path));
-  pic2.append(el('figcaption', null, l.title || '제목 없음')); c.append(pic2);
+  pic2.append(el('figcaption', null, l.title || '')); c.append(pic2);
   if (l.context) c.append(el('p', 'bctx', l.context));
   if (l.words) c.append(el('p', 'bwords', l.words));
   const acts = el('div', 'bacts');
@@ -515,7 +561,7 @@ function renderBoxLetter() {
     const lk = links[m.id], linkMsg = m.recipient == null;
     const st = linkMsg ? (lk?.opened_at ? STAGE[lk.stage] : '아직 열지 않았어요') : m.recipient === me.id ? '' : STAGE[reads[m.id]?.[m.recipient] || 0];
     const lv = Math.round(damageLevel(damage[m.id]) * 100);
-    t.append(el('div', 'nm', whereLabel(m)), el('div', 'pv', [shortWhen(m.created_at), st, lv ? `${lv}% 지워짐` : ''].filter(Boolean).join(' · ')));
+    t.append(el('div', 'nm', whereLabel(m)), el('div', 'pv', [shortWhen(m.created_at), m.named ? `이름: ${m.named}` : st, lv ? `${lv}% 지워짐` : ''].filter(Boolean).join(' · ')));
     row.append(t);
     if (linkMsg && lk) {
       const again = el('button', 'ghost', '링크 다시 보내기'); again.addEventListener('click', () => shareUrl(linkUrl(lk.key)));
@@ -560,7 +606,7 @@ $('artBtn').addEventListener('click', () => {
   const to = openId;
   if (!box.length) return openComposer({ to });
   showPick('어떤 편지를 보낼까요?', [{ label: '새로 쓰기', sub: '보관함에도 함께 넣어 둘 수 있어요', icon: '+', onClick: () => openComposer({ to }) },
-    ...box.map(l => ({ label: l.title || '제목 없음', sub: `${shortWhen(l.updated_at)} 고침` + (l.fragile ? ' · 닳는 편지' : ''), path: l.image_path || null, onClick: () => openComposer({ letter: l, to }) }))]);
+    ...box.map(l => ({ label: boxLabel(l), sub: `${shortWhen(l.updated_at)} 고침` + (l.fragile ? ' · 닳는 편지' : ''), path: l.image_path || null, onClick: () => openComposer({ letter: l, to }) }))]);
 });
 
 /* 링크 */
@@ -592,7 +638,7 @@ async function picCanvas() {
 }
 function openComposer({ letter = null, to = undefined }) {
   cm = { letter, to };
-  $('title').value = letter?.title || ''; $('ctx').value = letter?.context || ''; $('words').value = letter?.words || '';
+  $('ctx').value = letter?.context || ''; $('words').value = letter?.words || '';
   $('heart').value = ''; $('aiNote').textContent = ''; $('file').value = ''; $('fragile').checked = !!letter?.fragile;
   pic = null; showPicked();
   if (letter?.image_path) loadImage(letter.image_path).then(im => { if (cm.letter !== letter) return; pic = { url: im.src, path: letter.image_path }; showPicked(); if (cs === 2) cstep(2); }).catch(() => toast('그림을 불러오지 못했어요'));
@@ -611,7 +657,7 @@ function cstep(n) {
   [...$('cTabs').children].forEach((s, i) => s.classList.toggle('on', i === n));
   $('cBack').style.visibility = n ? 'visible' : 'hidden';
   $('cNext').textContent = n < 2 ? '다음' : cm.to === undefined ? '보관함에 저장' : cm.to === null ? '링크 만들기' : '보내기';
-  if (n === 1 && pic) { $('stepPic').src = pic.url; $('stepPicTitle').textContent = $('title').value.trim(); }
+  if (n === 1 && pic) { $('stepPic').src = pic.url; }
   if (n === 2 && pic) { const im = new Image(); im.onload = () => prev.start(im); im.src = pic.url; } else prev.stop();
 }
 $('cBack').addEventListener('click', () => cstep(Math.max(0, cs - 1)));
@@ -625,11 +671,11 @@ async function putPic(where) {
   const up = await sb.storage.from('letters').upload(path, data, { contentType: 'image/jpeg' }); if (up.error) throw up.error; return path;
 }
 $('cNext').addEventListener('click', async () => {
-  if (cs === 0) { if (!pic) return toast('그림을 먼저 골라 주세요'); if (!$('title').value.trim()) return toast('제목을 적어 주세요'); return cstep(1); }
+  if (cs === 0) { if (!pic) return toast('그림을 먼저 골라 주세요'); return cstep(1); }
   if (cs === 1) { if (!$('words').value.trim()) return toast('작품 설명을 적어 주세요'); return cstep(2); }
   if (!pic) return toast('그림을 불러오는 중이에요. 잠시 뒤 다시 눌러 주세요');
   const btn = $('cNext'), label = btn.textContent; btn.disabled = true; btn.textContent = '저장하는 중…';
-  const fields = { title: $('title').value.trim(), context: $('ctx').value.trim(), words: $('words').value.trim(), fragile: $('fragile').checked };
+  const fields = { context: $('ctx').value.trim(), words: $('words').value.trim(), fragile: $('fragile').checked };
   const made = []; // 실패하면 지울 새 파일
   try {
     // 1. 보관함
@@ -650,7 +696,7 @@ $('cNext').addEventListener('click', async () => {
     if (cm.to !== undefined) {
       btn.textContent = '보내는 중…';
       const image_path = await putPic(cm.to === null ? 'link' : cm.to); made.push(image_path);
-      const row = { sender: me.id, recipient: cm.to, kind: 'art', title: fields.title, context: fields.context, words: fields.words, image_path };
+      const row = { sender: me.id, recipient: cm.to, kind: 'art', context: fields.context, words: fields.words, image_path };
       if (fields.fragile) row.fragile = true;
       if (letter) row.letter_id = letter.id;
       const { data: m, error } = await sb.from('messages').insert(row).select().single();
@@ -708,7 +754,7 @@ $('aiBtn').addEventListener('click', async () => {
   try {
     let image = null;
     if (pic) { const c = await picCanvas(), s = Math.min(1, 1000 / Math.max(c.width, c.height)), k = document.createElement('canvas'); k.width = Math.round(c.width * s); k.height = Math.round(c.height * s); k.getContext('2d').drawImage(c, 0, 0, k.width, k.height); image = k.toDataURL('image/jpeg', .8).split(',')[1]; }
-    const { data, error } = await sb.functions.invoke('draft', { body: { title: $('title').value.trim(), context: $('ctx').value.trim(), heart: $('heart').value.trim(), tone: $('tone').value, image } });
+    const { data, error } = await sb.functions.invoke('draft', { body: { context: $('ctx').value.trim(), heart: $('heart').value.trim(), tone: $('tone').value, image } });
     if (error || !data?.text) throw error || new Error('empty');
     $('words').value = data.text; note.textContent = '초안이에요. 내 말로 고쳐 써 주세요. 다시 누르면 새 초안을 받아요.';
   } catch (e) {

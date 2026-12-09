@@ -188,6 +188,7 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
 .env .sl{position:absolute;left:50%;top:44px;width:34px;height:34px;margin-left:-17px;border-radius:50%;background:var(--seal);color:#fff8f3;display:grid;place-items:center;font:700 15px "Gowun Batang",serif;box-shadow:0 2px 0 color-mix(in srgb,var(--seal) 60%,#000)}
 .env .body{padding:22px 16px 14px}
 .env .t{font:400 28px/1.1 "Nanum Pen Script",cursive;margin:0 0 6px;overflow-wrap:anywhere}
+.env .t.wait{font:400 15px/1.6 "Gowun Batang",serif;color:var(--mute);margin:6px 0 8px}
 .steps{display:flex;gap:6px;font-size:13px;color:var(--mute)}
 .steps span{padding:2px 8px;border-radius:999px;border:1px solid var(--line)}
 .steps span.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
@@ -238,11 +239,11 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
   <div class="sbody">
     <div class="step" data-s="0">
       <label class="drop"><input type="file" id="file" accept="image/*"><span id="dropTxt">그림이나 사진을 고르세요<br><small>받는 사람은 이걸 마지막에, 곁눈으로만 봐요</small></span></label>
-      <label class="f">제목<input id="title" maxlength="60" placeholder="예: 일요일 저녁의 커피"></label>
+      <p class="hint">제목은 붙이지 않아요. 이 그림이 무엇인지는 받는 사람이 다 보고 나서 이름으로 지어 줘요.</p>
       <label class="f">이 그림을 그리게 된 맥락<textarea id="ctx" maxlength="1200" placeholder="언제, 어디서, 어떤 마음으로 그렸는지"></textarea></label>
     </div>
     <div class="step" data-s="1" hidden>
-      <figure class="stepPic"><img id="stepPic" alt="보낼 그림"><figcaption id="stepPicTitle"></figcaption></figure>
+      <figure class="stepPic"><img id="stepPic" alt="보낼 그림"></figure>
       <label class="f">속마음 · 나만 봐요<textarea id="heart" maxlength="4000" placeholder="이 그림에 담은 진짜 마음을 걸러내지 말고 다 적어 보세요."></textarea></label>
       <p class="hint">작품 설명은 두 부분이에요. 먼저 <b>그림이 어떻게 생겼는지</b>(무엇이 어디에, 어떤 선과 색과 명암으로), 그다음 <b>그 생김새가 무엇을 뜻하는지</b>. 속마음은 받는 사람에게 보내지 않고 저장하지도 않아요. Claude가 뜻을 풀 때 열쇠로만 써요.</p>
       <div class="airow">
@@ -274,6 +275,16 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
 .rpage .in{max-width:560px;width:100%}
 .rtitle{font:400 clamp(44px,12vw,72px)/1.05 "Nanum Pen Script",cursive;margin:0 0 22px;overflow-wrap:anywhere}
 .rctx{white-space:pre-wrap;color:#cdbdb6;font-size:17px;line-height:1.8}
+.rtitle.wait{font:400 22px/1.4 "Gowun Batang",serif;color:#8a7f7b;margin:0 0 6px}
+.rby{font-size:13px;color:#8a7f7b;margin:0 0 22px}
+.rtitle:not(.wait)+.rby{margin-top:-14px}
+.nameq{font:400 22px/1.5 "Gowun Batang",serif;margin:0 0 10px}
+.namehint{color:#a8949a;font-size:15px;line-height:1.8;margin:0 0 22px}
+.namein{width:100%;box-sizing:border-box;background:transparent;border:0;border-bottom:1px solid #5a4a4e;color:#efe3dd;font:400 clamp(36px,10vw,56px)/1.2 "Nanum Pen Script",cursive;padding:6px 2px;outline:none;text-align:center}
+.namein:focus{border-bottom-color:#efe3dd}
+.nameshown{font:400 clamp(44px,12vw,72px)/1.05 "Nanum Pen Script",cursive;margin:0 0 18px;overflow-wrap:anywhere;text-align:center}
+.nameshown.wait{font:400 22px/1.4 "Gowun Batang",serif;color:#8a7f7b}
+#toName{position:absolute;right:16px;bottom:calc(52px + env(safe-area-inset-bottom));background:rgba(18,13,15,.7);color:#efe3dd;border-color:#5a4a4e}
 .rwords{font:400 19px/2 "Gowun Batang",serif;white-space:pre-wrap}
 .rwords span{display:block;opacity:0;transform:translateY(6px);animation:rise 1.4s forwards}
 @keyframes rise{to{opacity:1;transform:none}}
@@ -290,9 +301,9 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
 #s3msg{position:absolute;left:0;right:0;bottom:calc(16px + env(safe-area-inset-bottom));text-align:center;color:#8a7f7b;font-size:14px;pointer-events:none;transition:opacity 1.2s;padding:0 20px}
 </style>
 <section class="sheet" id="reader" hidden aria-label="그림 편지 읽기">
-  <div class="shead"><button class="ghost" id="rClose">닫기</button><div class="tabs" id="rTabs"><span>맥락</span><span>설명</span><span>그림</span></div><span style="width:44px"></span></div>
+  <div class="shead"><button class="ghost" id="rClose">닫기</button><div class="tabs" id="rTabs"><span>맥락</span><span>설명</span><span>그림</span><span>이름</span></div><span style="width:44px"></span></div>
   <div class="rbody">
-    <div class="rpage" id="r0"><div class="in"><h2 class="rtitle" id="rTitle"></h2><div class="rctx" id="rCtx"></div></div><button class="pill rnext" data-go="1">작품 설명 읽기</button></div>
+    <div class="rpage" id="r0"><div class="in"><h2 class="rtitle" id="rTitle"></h2><p class="rby" id="rBy"></p><div class="rctx" id="rCtx"></div></div><button class="pill rnext" data-go="1">작품 설명 읽기</button></div>
     <div class="rpage" id="r1" hidden><div class="in"><div class="rwords" id="rWords"></div></div><button class="pill rnext" data-go="2">그림 보기 · 곁눈으로만</button></div>
     <div id="stage3" hidden>
       <canvas id="rView" aria-label="곁눈으로만 보이는 그림"></canvas>
@@ -300,11 +311,25 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
         <button class="pill" id="camBtn">카메라로 보기</button><button class="pill" id="ptrBtn">손가락으로 보기</button><p id="gateMsg" style="margin:6px 0 0;font-size:13px"></p></div></div>
       <div id="s3msg"></div>
       <div id="wearMeter" hidden></div>
+      <button class="pill" id="toName" data-go="3" hidden>이름 짓기 →</button>
     </div>
+    <div class="rpage" id="r3" hidden><div class="in" style="text-align:center">
+      <div id="nameForm" hidden>
+        <p class="nameq">이 그림에 이름을 지어 주세요</p>
+        <p class="namehint">보낸 사람은 그림을 그리기만 했어요. 이 그림이 무엇인지 정하는 일은 당신에게 맡겼어요.<br>한 번 지은 이름은 바꿀 수 없어요.</p>
+        <input class="namein" id="nameIn" maxlength="60" autocomplete="off" placeholder="이 그림의 이름" aria-label="그림의 이름">
+        <div style="margin-top:28px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="pill rnext" data-go="2" style="margin:0">그림 다시 보기</button><button class="pill rnext" id="nameBtn" style="margin:0">이 이름으로 부르기</button></div>
+      </div>
+      <div id="nameDone" hidden>
+        <p class="nameshown" id="nameShown"></p>
+        <p class="namehint" id="nameNote"></p>
+        <button class="pill rnext" data-go="2" style="margin:0">그림 다시 보기</button>
+      </div>
+    </div></div>
   </div>
 </section>
 
 <div id="toast" role="status"></div>
-<script type="module" src="app.js?v=2612082330"></script>
+<script type="module" src="app.js?v=2612091900"></script>
 </body>
 </html>

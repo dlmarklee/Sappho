@@ -1,7 +1,7 @@
 // 링크로 여는 편지: 가입하지 않은 사람이 링크 하나로 그림 편지를 세 번에 나눠 열어요.
 // 주소의 # 뒤가 열쇠예요. # 뒤는 서버로 보내지지 않아서 GitHub 기록에도 남지 않아요.
-import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=2612082330';
-import { makeViewer, damageLevel } from './viewer.js?v=2612082330';
+import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=2612091900';
+import { makeViewer, damageLevel } from './viewer.js?v=2612091900';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -23,7 +23,7 @@ function gone(msg) { $('vWait').hidden = true; $('reader').hidden = true; $('vGo
   try { L = await call({ action: 'open' }); }
   catch (e) { return gone(e.status === 404 ? null : '지금은 편지를 열 수 없어요. 잠시 뒤 다시 열어 주세요.'); }
   stage = L.stage || 0;
-  $('rTitle').textContent = L.title || '제목 없음';
+  showName();
   $('rCtx').textContent = L.context || '';
   $('rFrom').textContent = L.from ? `${L.from}님의 편지` : '';
   (L.words || '').split('\n').forEach((line, i) => { const s = el('span', null, line || ' '); s.style.animationDelay = (i * .9) + 's'; $('rWords').append(s); });
@@ -36,9 +36,11 @@ function markStage(n) { if (n <= stage) return; stage = n; call({ action: 'stage
 
 async function go(n) {
   [...$('rTabs').children].forEach((s, i) => s.classList.toggle('on', i === n));
-  $('r0').hidden = n !== 0; $('r1').hidden = n !== 1; $('stage3').hidden = n !== 2;
+  $('r0').hidden = n !== 0; $('r1').hidden = n !== 1; $('stage3').hidden = n !== 2; $('r3').hidden = n !== 3;
   if (n === 1) $('rWords').querySelectorAll('span').forEach(s => { s.style.animation = 'none'; void s.offsetWidth; s.style.animation = ''; });
-  markStage(n + 1);
+  markStage(Math.min(n + 1, 3));
+  clearTimeout(nameBtnT); $('toName').hidden = true;
+  if (n === 3) showName();
   if (n !== 2) { await flushWear(); viewer.stop(); return; }
   const base = '이 그림은 똑바로 보면 보이지 않아요. 곁눈으로만 볼 수 있어요.';
   $('gateLead').textContent = L.fragile ? base + ' 그리고 똑바로 보려 할수록 그 자리부터 그림이 지워지고, 다시 돌아오지 않아요. 보낸 사람에게도 지워진 모습만 남아요.' : base;
@@ -72,6 +74,24 @@ async function flushWear(leaving = false) {
 }
 addEventListener('pagehide', () => { flushWear(true); });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'hidden') flushWear(true); });
+
+/* 이름: 그림이 무엇인지는 받는 사람이 정해요. 그림을 열고 잠시 바라본 뒤에야 이름 짓기로 넘어가요. */
+let nameBtnT = 0;
+new MutationObserver(() => { if ($('gate').hidden && !$('stage3').hidden) { clearTimeout(nameBtnT); nameBtnT = setTimeout(() => { if (!$('stage3').hidden) $('toName').hidden = false; }, 6000); } }).observe($('gate'), { attributes: true, attributeFilter: ['hidden'] });
+function showName() {
+  const nm = L.named || L.title || '';
+  $('rTitle').textContent = nm || '이름 없는 그림'; $('rTitle').classList.toggle('wait', !nm);
+  $('rBy').textContent = L.named ? '내가 지은 이름' : nm ? '' : '이 그림의 이름은 마지막에 당신이 지어요';
+  $('nameForm').hidden = !!L.named; $('nameDone').hidden = !L.named;
+  if (L.named) { $('nameShown').textContent = L.named; $('nameNote').textContent = '당신이 지은 이름이에요. 이제 이 그림은 이 이름으로 불려요.'; }
+}
+$('nameBtn').addEventListener('click', async () => {
+  const v = $('nameIn').value.trim(); if (!v) { $('nameIn').focus(); return; }
+  const btn = $('nameBtn'), label = btn.textContent; btn.disabled = true; $('nameErr').textContent = ''; btn.textContent = '전하는 중…';
+  try { const r = await call({ action: 'name', name: v }); L.named = r.named || v; showName(); }
+  catch (e) { $('nameErr').textContent = (e.message === 'not_seen' ? '그림을 먼저 봐 주세요.' : e.message === 'already_named' ? '이미 이름이 지어진 그림이에요.' : '이름을 전하지 못했어요. 잠시 뒤 다시 눌러 주세요.'); }
+  finally { btn.disabled = false; btn.textContent = label; }
+});
 
 function hint(msg) { const s = $('s3msg'); s.textContent = msg; s.style.opacity = 1; setTimeout(() => { if (s.textContent === msg) s.style.opacity = 0; }, 5000); }
 $('camBtn').addEventListener('click', async () => {
