@@ -3,6 +3,7 @@
 --
 --   · 답장은 보통의 그림 편지 한 통이고, 어느 편지에 대한 답인지(reply_to)를 기억해요.
 --   · 답장으로 온 그림에는 아무도 이름을 짓지 않아요. 이름 없는 그림 편지로 끝나요.
+--   · 받은 편지에는 이름과 그림 중 하나로만 답해요.
 --   · 링크로 받은 사람은 가입하지 않았으니 그림으로 답할 수 없어요. 링크 화면에서 가입을 안내해요.
 
 -- 1. 어느 편지에 대한 답인지 (원래 편지를 지워도 답장은 남아요)
@@ -22,6 +23,7 @@ begin
   end if;
   if m.reply_to is not null then raise exception 'is_reply'; end if;
   if m.named is not null then raise exception 'already_named'; end if;
+  if exists (select 1 from public.messages r where r.reply_to = p_message) then raise exception 'replied'; end if;
   if coalesce((select stage from public.message_reads where message_id = p_message and user_id = auth.uid()), 0) < 3 then
     raise exception 'not_seen';
   end if;
@@ -31,3 +33,23 @@ end $$;
 
 revoke all on function public.name_letter(uuid, text) from public;
 grant execute on function public.name_letter(uuid, text) to authenticated;
+
+-- 3. 이름과 그림 답장은 둘 중 하나만
+--   · 그림으로 답하려면: 내가 받은 편지이고, 아직 이름이 없고, 답장 그림이 아니어야 해요. 답장은 한 통만.
+--   · 이름을 지으려면: 아직 그림으로 답하지 않았어야 해요 (위 name_letter 에서 확인해요).
+create or replace function public.can_reply(p_orig uuid, p_to uuid)
+returns boolean language sql stable security definer set search_path = public as $$
+  select exists (
+    select 1 from public.messages o
+    where o.id = p_orig and o.kind = 'art' and o.recipient = auth.uid() and o.sender = p_to
+      and o.named is null and o.reply_to is null
+  );
+$$;
+create unique index if not exists messages_one_reply on public.messages (reply_to) where reply_to is not null;
+drop policy if exists "write to friends" on public.messages;
+create policy "write to friends" on public.messages
+  for insert to authenticated with check (
+    sender = auth.uid()
+    and (recipient is null or recipient = auth.uid() or public.are_friends(sender, recipient))
+    and (reply_to is null or public.can_reply(reply_to, recipient))
+  );

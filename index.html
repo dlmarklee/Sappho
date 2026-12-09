@@ -241,6 +241,7 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
   <div class="sbody">
     <div class="step" data-s="0">
       <label class="drop"><input type="file" id="file" accept="image/*"><span id="dropTxt">그림이나 사진을 고르세요<br><small>받는 사람은 이걸 마지막에, 곁눈으로만 봐요</small></span></label>
+      <button class="pill" id="collageBtn" type="button">사진 여러 장으로 콜라주 만들기</button>
       <p class="hint">제목은 붙이지 않아요. 이 그림이 무엇인지는 받는 사람이 다 보고 나서 이름으로 지어 줘요.</p>
       <label class="f">이 그림을 그리게 된 맥락<textarea id="ctx" maxlength="1200" placeholder="언제, 어디서, 어떤 마음으로 그렸는지"></textarea></label>
     </div>
@@ -323,7 +324,7 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
     <div class="rpage" id="r3" hidden><div class="in" style="text-align:center">
       <div id="nameForm" hidden>
         <p class="nameq">이 그림에 이름을 지어 주세요</p>
-        <p class="namehint">보낸 사람은 그림을 그리기만 했어요. 이 그림이 무엇인지 정하는 일은 당신에게 맡겼어요.<br>한 번 지은 이름은 바꿀 수 없어요.</p>
+        <p class="namehint">보낸 사람은 그림을 그리기만 했어요. 이 그림이 무엇인지 정하는 일은 당신에게 맡겼어요.<br>한 번 지은 이름은 바꿀 수 없고, 이름을 지으면 그림으로는 답할 수 없어요.</p>
         <input class="namein" id="nameIn" maxlength="60" autocomplete="off" placeholder="이 그림의 이름" aria-label="그림의 이름">
         <div style="margin-top:28px;display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="pill rnext" data-go="2" style="margin:0">그림 다시 보기</button><button class="pill rnext" id="nameBtn" style="margin:0">이 이름으로 부르기</button></div>
       </div>
@@ -342,6 +343,6 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
 </section>
 
 <div id="toast" role="status"></div>
-<script type="module" src="app.js?v=2612092300"></script>
+<script type="module" src="app.js?v=2612092350"></script>
 </body>
 </html>
