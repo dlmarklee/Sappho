@@ -422,8 +422,14 @@ function echoBlock(m) {
 const echoErr = {};
 function echoFor(m) {
   if (!m || m.kind !== 'art' || !m.named) return null;
-  if (Array.isArray(m.name_echo)) return m.name_echo.length ? echoBlock(m) : null;
+  if (Array.isArray(m.name_echo) && m.name_echo.length) return echoBlock(m);
   if (m.sender !== me.id) return null;
+  // "안 함"으로 남은 이름은 새 기준(두 낱말 이상이면 무조건)으로 한 번만 다시 물어요
+  if (Array.isArray(m.name_echo)) {
+    const k = 'echoRetry2:' + m.id; let tried = false; try { tried = localStorage.getItem(k) === '1'; } catch (_) {}
+    if (tried) return null;
+    try { localStorage.setItem(k, '1'); } catch (_) {}
+  }
   if (echoErr[m.id]) return el('p', 'echoerr', '이름 말놀이를 만들지 못했어요 · ' + echoErr[m.id]);
   makeEcho(m); return el('p', 'echoerr', '이름 말놀이를 만드는 중…');
 }
@@ -438,6 +444,7 @@ async function makeEcho(m) {
   try {
     const { data, error } = await sb.functions.invoke('draft', { body: { mode: 'echo', name: m.named } });
     if (error || !Array.isArray(data?.lines)) throw error || new Error('old_draft');
+    if (!data.lines.length && /\s/.test(m.named)) throw new Error('old_draft'); // 두 낱말 이상인데 "안 함"이면 옛 함수예요
     const { data: saved, error: e2 } = await sb.rpc('set_name_echo', { p_message: m.id, p_lines: data.lines });
     if (e2) throw e2;
     msgs = msgs.map(x => x.id === m.id ? { ...x, name_echo: saved || data.lines } : x);

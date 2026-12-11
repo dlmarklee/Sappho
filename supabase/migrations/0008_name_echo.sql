@@ -4,6 +4,7 @@
 --
 --   · 이름이 지어진 편지에만, 한 번만 저장할 수 있어요. 바꿀 수 없어요.
 --   · 이름이 여러 방향으로 읽히지 않으면 빈 목록([])으로 남겨서 말놀이를 하지 않아요.
+--   · 이 파일은 다시 Run 해도 괜찮아요 (기준을 바꾼 뒤 빈 목록을 다시 채울 수 있게 고쳤어요).
 --   · 보낸 사람이나 받는 사람만 저장할 수 있어요.
 
 alter table public.messages add column if not exists name_echo jsonb;
@@ -23,7 +24,8 @@ begin
   select * into m from public.messages where id = p_message;
   if m.id is null or (auth.uid() is distinct from m.sender and auth.uid() is distinct from m.recipient) then raise exception 'forbidden'; end if;
   if m.named is null then raise exception 'not_named'; end if;
-  if m.name_echo is not null then return m.name_echo; end if;
+  -- 이미 말놀이가 있으면 그대로. "안 함"(빈 목록)으로 남은 건 새 기준으로 다시 만든 말놀이로 바꿀 수 있어요.
+  if m.name_echo is not null and jsonb_array_length(m.name_echo) > 0 then return m.name_echo; end if;
   update public.messages set name_echo = p_lines where id = p_message;
   return p_lines;
 end $$;
