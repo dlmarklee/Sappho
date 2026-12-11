@@ -13,9 +13,10 @@ const T = {
   // 흐림: [줄이는 배율, 시선에서 닿는 거리]. 배율이 클수록 더 뭉개져요
   blur: [[8, 1.9], [17, 1.5], [34, 1.15]],
   base: 3,        // 그 밖의 곳에 깔리는 장면의 흐림 (클수록 뭉개져요)
-  // 흐림은 장면 전체가 아니라 무작위로 흩어진 조각에만 들어가요. 나머지는 그린 그대로 선명해요.
-  // 조각 수, 조각 크기(장면 짧은 변 대비 최소~최대). 편지마다 자리가 다르고, 같은 편지는 늘 같은 자리예요.
-  patches: 9, patchR: [.1, .24],
+  // 장면은 흐리게 보이지만, 세로로 폭이 있는 한 줄만 그린 그대로 선명해요.
+  // 그 줄이 어디인지는 편지마다 무작위라 받는 사람은 몰라요. 경계는 부드럽게 녹여서 티가 나지 않게.
+  band: .18,      // 선명한 줄의 폭 (장면 가로 대비)
+  bandSoft: .06,  // 줄 양옆이 흐림으로 녹아드는 폭 (장면 가로 대비)
   dim: .12,       // 화면 전체를 늘 이만큼 어둡게
   hide: .9,       // 비껴 보지 않은 곳을 덮는 어둠의 진하기
   core: .35, reveal: 2.0, decay: .07, decayStill: .48, fovEat: 2.5,
@@ -77,23 +78,21 @@ export function makeViewer(view) {
     buildPatches(); buildBlurs();
     MH = Math.max(8, Math.round(MW * SH / SW)); mask = new Float32Array(MW * MH); mc.width = MW; mc.height = MH;
   }
-  // 편지마다 정해진 자리에 흐림 조각을 흩뿌려요 (장면 좌표라서 화면을 돌려도 같은 자리)
+  // 편지마다 선명한 줄의 자리를 정해요 (같은 편지는 늘 같은 자리)
   function makeSpots(seed) {
     let h = 2166136261; for (const ch of String(seed)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
-    let s = (h >>> 0) % 2147483646 + 1; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
-    spots = [];
-    for (let i = 0; i < T.patches; i++) spots.push({ u: r(), v: r(), k: T.patchR[0] + r() * (T.patchR[1] - T.patchR[0]), sx: .7 + r() * .6 });
+    spots = [((h >>> 0) % 10000) / 10000];
   }
+  // 흐림이 들어갈 자리: 선명한 줄 하나를 뺀 나머지 전부
   function buildPatches() {
     pc.width = SW; pc.height = SH; px2.clearRect(0, 0, SW, SH);
-    const short = Math.min(fit.w, fit.h);
-    for (const p of spots) {
-      const cx = fit.x + p.u * fit.w, cy = fit.y + p.v * fit.h, rr = p.k * short;
-      px2.save(); px2.translate(cx, cy); px2.scale(p.sx, 1 / p.sx);
-      const g = px2.createRadialGradient(0, 0, 0, 0, 0, rr);
-      g.addColorStop(0, '#000'); g.addColorStop(.6, '#000'); g.addColorStop(1, 'rgba(0,0,0,0)');
-      px2.fillStyle = g; px2.fillRect(-rr, -rr, 2 * rr, 2 * rr); px2.restore();
-    }
+    px2.fillStyle = '#000'; px2.fillRect(0, 0, SW, SH);
+    const bw = T.band * fit.w, soft = T.bandSoft * fit.w;
+    const x0 = fit.x + soft + (spots[0] || 0) * Math.max(0, fit.w - bw - 2 * soft), x1 = x0 + bw;
+    const g = px2.createLinearGradient(x0 - soft, 0, x1 + soft, 0), a = soft / (bw + 2 * soft);
+    g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(a, '#000'); g.addColorStop(1 - a, '#000'); g.addColorStop(1, 'rgba(0,0,0,0)');
+    px2.globalCompositeOperation = 'destination-out'; px2.fillStyle = g; px2.fillRect(x0 - soft, 0, bw + 2 * soft, SH);
+    px2.globalCompositeOperation = 'source-over';
     sharp.width = SW; sharp.height = SH;
   }
   function buildBlurs() {
@@ -110,7 +109,7 @@ export function makeViewer(view) {
       sc.drawImage(src, fit.x / f, fit.y / f, fit.w / f, fit.h / f);
       const big = document.createElement('canvas'), bc = big.getContext('2d'); big.width = SW; big.height = SH;
       bc.imageSmoothingQuality = 'high'; bc.drawImage(sm, 0, 0, SW, SH);
-      // 흐림은 조각 자리에만 남기고, 나머지는 선명한 장면 위에 얹어요
+      // 흐림은 선명한 줄 밖에만 남기고, 그 줄에서는 그린 그대로의 장면이 보여요
       bc.globalCompositeOperation = 'destination-in'; bc.drawImage(pc, 0, 0);
       bc.globalCompositeOperation = 'destination-over'; bc.drawImage(sharp, 0, 0);
       bc.globalCompositeOperation = 'source-over';
@@ -261,7 +260,7 @@ export function makeViewer(view) {
 
   return {
     // opts.damage: 저장된 훼손({w, h, cells}), opts.wear: 이 사람이 볼 때 장면이 닳는지, opts.onWear(cells, level): 닳을 때마다
-    // opts.seed: 흐림 조각의 자리를 정하는 값 (편지 아이디). 같은 편지는 늘 같은 자리에 흐림이 들어가요.
+    // opts.seed: 선명한 줄의 자리를 정하는 값 (편지 아이디). 같은 편지는 늘 같은 자리예요.
     start(img, opts = {}) {
       W = img.naturalWidth || img.width; H = img.naturalHeight || img.height;
       const s = Math.min(1, 1400 / Math.max(W, H)); W = Math.round(W * s); H = Math.round(H * s);
