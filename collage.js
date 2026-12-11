@@ -14,7 +14,9 @@ const css = `
 #collage{position:fixed;inset:0;z-index:40;background:var(--bg,#1a1416);color:var(--ink,#efe3dd);display:flex;flex-direction:column}
 #collage .chead{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:calc(10px + env(safe-area-inset-top)) 12px 10px;border-bottom:1px solid var(--line,#3d2f33)}
 #collage .chead h2{font:700 20px "Gowun Batang",serif;margin:0}
-#collage .cstage{flex:1;min-height:0;display:grid;place-items:center;padding:12px;position:relative}
+#collage .cstage{flex:1;min-height:0;display:grid;place-items:center;padding:12px;position:relative;overflow:hidden;z-index:1}
+/* 사진이 커도 위아래 단추(오리기, 붙이기…)는 늘 사진 앞에 보여요 */
+#collage .chead,#collage .ctools{position:relative;z-index:3;background:inherit;flex:none}
 #collage canvas{touch-action:none;box-shadow:0 2px 14px rgba(0,0,0,.25);border-radius:4px;max-width:100%;max-height:100%}
 #collage .cempty[hidden]{display:none}
 #collage .cempty{position:absolute;inset:0;display:grid;place-items:center;text-align:center;color:var(--mute,#a8949a);pointer-events:none;padding:24px;line-height:1.8}
@@ -25,7 +27,7 @@ const css = `
 #collage .sw.on{outline:2px solid var(--seal,#9e2a2b);outline-offset:2px}
 #collage .rat.on,#collage .mode.on{background:var(--ink,#efe3dd);color:var(--bg,#1a1416)}
 #collage .chint{width:100%;text-align:center;font-size:13px;color:var(--mute,#a8949a);margin:0}
-#collage .cut{position:absolute;inset:0;z-index:2;background:#120d0f;color:#efe3dd;display:flex;flex-direction:column}
+#collage .cut{position:absolute;inset:0;z-index:5;background:#120d0f;color:#efe3dd;display:flex;flex-direction:column}
 #collage .cut[hidden]{display:none}
 #collage .cut canvas{box-shadow:none;border-radius:0}
 `;
