@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY } from './config.js?v=2612091900';
-import { makeViewer, damageLevel } from './viewer.js?v=2612100140';
+import { makeViewer, damageLevel } from './viewer.js?v=2612112359';
 import { openCollage } from './collage.js?v=2612092350';
 
 const $ = id => document.getElementById(id);
@@ -433,7 +433,7 @@ async function go(n) {
     try {
       curImg = await loadImage(cur.image_path);
       const watching = fragile && !receiving; // 보낸 사람은 가림 없이 지금 남은 모습을 봐요
-      viewer.start(curImg, fragile ? { damage: damage[cur.id], wear: wears, onWear: wears ? wearChanged : null, plain: watching } : {});
+      viewer.start(curImg, { seed: cur.id, ...(fragile ? { damage: damage[cur.id], wear: wears, onWear: wears ? wearChanged : null, plain: watching } : {}) });
       showMeter(fragile ? lv : null);
       if (watching) $('gate').hidden = true;
       $('gateMsg').textContent = '';
@@ -642,11 +642,12 @@ function pickTarget(l) {
   showPick('어디로 보낼까요?', items);
 }
 // 대화방의 봉투 버튼: 보관함에서 고르거나 새로 쓰기
+// 대화방에서 쓰는 편지는 장면을 보내기 전에 "말로 할까, 장면으로 건넬까"를 한 번 물어요 (fork)
 $('artBtn').addEventListener('click', () => {
   const to = openId;
-  if (!box.length) return openComposer({ to });
-  showPick('어떤 편지를 보낼까요?', [{ label: '새로 쓰기', sub: '보관함에도 함께 넣어 둘 수 있어요', icon: '+', onClick: () => openComposer({ to }) },
-    ...box.map(l => ({ label: boxLabel(l), sub: `${shortWhen(l.updated_at)} 고침` + (l.fragile ? ' · 닳는 편지' : ''), path: l.image_path || null, onClick: () => openComposer({ letter: l, to }) }))]);
+  if (!box.length) return openComposer({ to, fork: true });
+  showPick('어떤 편지를 보낼까요?', [{ label: '새로 쓰기', sub: '보관함에도 함께 넣어 둘 수 있어요', icon: '+', onClick: () => openComposer({ to, fork: true }) },
+    ...box.map(l => ({ label: boxLabel(l), sub: `${shortWhen(l.updated_at)} 고침` + (l.fragile ? ' · 닳는 편지' : ''), path: l.image_path || null, onClick: () => openComposer({ letter: l, to, fork: true }) }))]);
 });
 
 /* 링크 */
@@ -678,8 +679,9 @@ async function picCanvas() {
   const c = document.createElement('canvas'); c.width = im.naturalWidth; c.height = im.naturalHeight; c.getContext('2d').drawImage(im, 0, 0);
   return (pic.canvas = c);
 }
-function openComposer({ letter = null, to = undefined, replyTo = null }) {
-  cm = { letter, to, replyTo };
+function openComposer({ letter = null, to = undefined, replyTo = null, fork = false }) {
+  cm = { letter, to, replyTo, fork: fork && !!to && !replyTo };
+  $('plain').value = ''; $('plainBox').hidden = true; $('forkWords').classList.remove('on'); $('keepScene').checked = true;
   $('ctx').value = letter?.context || ''; $('words').value = letter?.words || '';
   $('heart').value = ''; $('aiNote').textContent = ''; $('file').value = ''; $('fragile').checked = !!letter?.fragile;
   pic = null; showPicked();
@@ -690,19 +692,21 @@ function openComposer({ letter = null, to = undefined, replyTo = null }) {
   $('keepTxt').innerHTML = letter ? '<b>보관함의 편지도 이렇게 고치기</b><br>끄면 이번에 보내는 편지만 바뀌어요.' : '<b>보관함에도 넣어 두기</b><br>나중에 다시 보내거나 링크로 보낼 수 있어요.';
   $('keep').checked = !letter;
   $('pickSheet').hidden = true; $('compose').hidden = false;
-  cstep(letter && to !== undefined ? 2 : 0);
+  cstep(letter && to !== undefined ? (cm.fork ? 1.5 : 2) : 0);
 }
 $('cClose').addEventListener('click', () => { prev.stop(); $('compose').hidden = true; });
 function cstep(n) {
   cs = n;
   document.querySelectorAll('#compose .step').forEach(s => { s.hidden = +s.dataset.s !== n; });
-  [...$('cTabs').children].forEach((s, i) => s.classList.toggle('on', i === n));
+  [...$('cTabs').children].forEach((s, i) => s.classList.toggle('on', i === Math.floor(n)));
   $('cBack').style.visibility = n ? 'visible' : 'hidden';
+  $('cNext').hidden = n === 1.5; // 갈림길에서는 두 선택지 중 하나를 눌러요
+  if (n === 1.5 && pic) $('forkPic').src = pic.url;
   $('cNext').textContent = n < 2 ? '다음' : cm.to === undefined ? '보관함에 저장' : cm.to === null ? '링크 만들기' : '보내기';
   if (n === 1 && pic) { $('stepPic').src = pic.url; }
   if (n === 2 && pic) { const im = new Image(); im.onload = () => prev.start(im); im.src = pic.url; } else prev.stop();
 }
-$('cBack').addEventListener('click', () => cstep(Math.max(0, cs - 1)));
+$('cBack').addEventListener('click', () => cstep(cs === 2 && cm.fork ? 1.5 : cs === 1.5 ? 1 : Math.max(0, cs - 1)));
 const newPath = where => `${me.id}/${where}/${crypto.randomUUID()}.jpg`;
 async function putPic(where) {
   const path = newPath(where);
@@ -714,7 +718,7 @@ async function putPic(where) {
 }
 $('cNext').addEventListener('click', async () => {
   if (cs === 0) { if (!pic) return toast('장면을 먼저 골라 주세요'); return cstep(1); }
-  if (cs === 1) { if (!$('words').value.trim()) return toast('작품 설명을 적어 주세요'); return cstep(2); }
+  if (cs === 1) { if (!$('words').value.trim()) return toast('작품 설명을 적어 주세요'); return cstep(cm.fork ? 1.5 : 2); }
   if (!pic) return toast('장면을 불러오는 중이에요. 잠시 뒤 다시 눌러 주세요');
   const btn = $('cNext'), label = btn.textContent; btn.disabled = true; btn.textContent = '저장하는 중…';
   const fields = { context: $('ctx').value.trim(), words: $('words').value.trim(), fragile: $('fragile').checked };
@@ -771,6 +775,37 @@ $('cNext').addEventListener('click', async () => {
     else if (/fragile/i.test(m)) toast('닳는 편지를 쓰려면 Supabase에서 0003_damage.sql을 먼저 실행해 주세요. 체크를 끄면 바로 보낼 수 있어요.');
     else toast('잘 되지 않았어요: ' + (m || '알 수 없는 오류'));
   } finally { btn.disabled = false; btn.textContent = label; }
+});
+/* 갈림길: 만들어 보니 말로 해도 되는 마음이면 말로, 아니면 장면으로 */
+$('forkScene').addEventListener('click', () => cstep(2));
+$('forkWords').addEventListener('click', () => {
+  const open = $('plainBox').hidden; $('plainBox').hidden = !open; $('forkWords').classList.toggle('on', open);
+  if (open) setTimeout(() => $('plain').focus(), 50);
+});
+$('sendPlain').addEventListener('click', async () => {
+  const v = $('plain').value.trim(); if (!v) return toast('보낼 말을 적어 주세요');
+  const btn = $('sendPlain'); btn.disabled = true; btn.textContent = '보내는 중…';
+  try {
+    // 장면은 상대에게 보내지 않고, 원하면 보관함에만 남겨요
+    if ($('keepScene').checked && pic) {
+      const fields = { context: $('ctx').value.trim(), words: $('words').value.trim(), fragile: $('fragile').checked, updated_at: new Date().toISOString() };
+      let image_path = cm.letter?.image_path || null;
+      if (pic.blob || !image_path) image_path = await putPic('box');
+      const row = { ...fields, image_path };
+      const q = cm.letter ? sb.from('letters').update(row).eq('id', cm.letter.id) : sb.from('letters').insert(row);
+      const { data, error } = await q.select().single(); if (error) throw error;
+      box = [data, ...box.filter(x => x.id !== data.id)];
+    }
+    const { data: m, error } = await sb.from('messages').insert({ sender: me.id, recipient: cm.to, kind: 'text', body: v }).select().single();
+    if (error) throw error;
+    if (!msgs.some(x => x.id === m.id)) msgs.push(m);
+    if (cm.to !== me.id) notify(m.id);
+    prev.stop(); $('compose').hidden = true;
+    if (location.hash !== '#chat-' + cm.to) location.hash = 'chat-' + cm.to; else renderChat(true);
+    toast($('keepScene').checked ? '말로 보냈어요. 장면은 보관함에 남겼어요' : '말로 보냈어요');
+    refresh();
+  } catch (err) { toast('보내지 못했어요: ' + (err?.message || '알 수 없는 오류')); }
+  finally { btn.disabled = false; btn.textContent = '말로 보내기'; }
 });
 function shrink(file, max) {
   return new Promise((ok, no) => {

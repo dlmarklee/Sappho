@@ -1,7 +1,7 @@
 // 링크로 여는 편지: 가입하지 않은 사람이 링크 하나로 장면 편지를 세 번에 나눠 열어요.
 // 주소의 # 뒤가 열쇠예요. # 뒤는 서버로 보내지지 않아서 GitHub 기록에도 남지 않아요.
 import { SUPABASE_URL, SUPABASE_ANON_KEY } from './config.js?v=2612091900';
-import { makeViewer, damageLevel } from './viewer.js?v=2612100140';
+import { makeViewer, damageLevel } from './viewer.js?v=2612112359';
 
 const $ = id => document.getElementById(id);
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
@@ -48,7 +48,7 @@ async function go(n) {
   $('gate').hidden = false; $('gateMsg').textContent = '장면을 불러오는 중…';
   try {
     img = img || await loadImage();
-    viewer.start(img, L.fragile ? { damage: L.damage, wear: true, onWear: wearChanged } : {});
+    viewer.start(img, { seed: L.id || location.hash, ...(L.fragile ? { damage: L.damage, wear: true, onWear: wearChanged } : {}) });
     showMeter(L.fragile ? Math.round(damageLevel(L.damage) * 100) : null);
     $('gateMsg').textContent = '';
   } catch (_) { $('gateMsg').textContent = '장면을 불러오지 못했어요. 페이지를 새로 고쳐 주세요.'; }
