@@ -1,6 +1,6 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.119.2/+esm';
 import { SUPABASE_URL, SUPABASE_ANON_KEY, VAPID_PUBLIC_KEY } from './config.js?v=2612091900';
-import { makeViewer, damageLevel } from './viewer.js?v=2612112359';
+import { makeViewer, damageLevel } from './viewer.js?v=2612120030';
 import { openCollage } from './collage.js?v=2612092350';
 
 const $ = id => document.getElementById(id);
@@ -330,8 +330,14 @@ function openChat(id) {
   openId = id; show('vChat');
   const p = people[id], w = $('chatWho'); w.textContent = self ? '나와의 채팅' : (p?.display_name || ''); w.append(el('small', null, '@' + (p?.handle || '')));
   $('unfriend').style.visibility = self ? 'hidden' : 'visible';
+  $('bar').classList.remove('typing'); $('txt').value = ''; $('txt').style.height = '';
   renderChat(true); if (!self) markTextsRead(id);
 }
+// 말 건네기를 고르면 대화창이 커져요. 비운 채로 빠져나가면 다시 세 갈래로 돌아와요.
+$('talkBtn').addEventListener('click', () => { $('bar').classList.add('typing'); $('txt').focus(); });
+$('txt').addEventListener('blur', () => setTimeout(() => { if (!$('txt').value.trim() && document.activeElement !== $('txt')) $('bar').classList.remove('typing'); }, 200));
+// 콜라주로 그리기: 새 장면으로 마음 표현해보기를 콜라주부터 열어요
+$('drawBtn').addEventListener('click', () => { openComposer({ to: openId, fork: true }); $('collageBtn').click(); });
 $('chatBack').addEventListener('click', () => { location.hash = ''; });
 let unf = 0;
 $('unfriend').addEventListener('click', async () => {
@@ -646,7 +652,7 @@ function pickTarget(l) {
 $('artBtn').addEventListener('click', () => {
   const to = openId;
   if (!box.length) return openComposer({ to, fork: true });
-  showPick('어떤 편지를 보낼까요?', [{ label: '새로 쓰기', sub: '보관함에도 함께 넣어 둘 수 있어요', icon: '+', onClick: () => openComposer({ to, fork: true }) },
+  showPick('어떤 편지를 보낼까요?', [{ label: '새 장면으로 마음 표현해보기', sub: '만들다 보면 할 말을 알게 될 수도 있어요. 보낼지는 마지막에 정해요', icon: '+', onClick: () => openComposer({ to, fork: true }) },
     ...box.map(l => ({ label: boxLabel(l), sub: `${shortWhen(l.updated_at)} 고침` + (l.fragile ? ' · 닳는 편지' : ''), path: l.image_path || null, onClick: () => openComposer({ letter: l, to, fork: true }) }))]);
 });
 
@@ -670,7 +676,7 @@ let cs = 0, pic = null, cm = {}; // pic: { blob?, url, canvas?, path? }
 function showPicked() {
   const d = $('dropTxt'); d.textContent = '';
   $('collageBtn').textContent = pic?.collage ? '콜라주 이어서 고치기' : '사진 여러 장으로 콜라주 만들기';
-  if (!pic) { d.innerHTML = '장면으로 보낼 그림이나 사진을 고르세요<br><small>받는 사람은 이걸 마지막에, 곁눈으로만 봐요</small>'; return; }
+  if (!pic) { d.innerHTML = cm.fork ? '마음을 담을 그림이나 사진을 고르세요<br><small>보낼지는 마지막에 정해요. 지금은 만들어 보기만 해요</small>' : '장면으로 보낼 그림이나 사진을 고르세요<br><small>받는 사람은 이걸 마지막에, 곁눈으로만 봐요</small>'; return; }
   const im = new Image(); im.src = pic.url; im.alt = '고른 장면'; d.append(im);
 }
 async function picCanvas() {
@@ -687,10 +693,13 @@ function openComposer({ letter = null, to = undefined, replyTo = null, fork = fa
   pic = null; showPicked();
   if (letter?.image_path) loadImage(letter.image_path).then(im => { if (cm.letter !== letter) return; pic = { url: im.src, path: letter.image_path }; showPicked(); if (cs === 2) cstep(2); }).catch(() => toast('장면을 불러오지 못했어요'));
   const name = to === undefined ? null : to === null ? '링크' : to === me.id ? '나와의 채팅' : (people[to]?.display_name || '');
-  $('cHead').textContent = replyTo ? `「${nameOf(replyTo) || '이름 없는 장면'}」에 답하기` : to === undefined ? (letter ? '편지 고치기' : '새 편지') : to === null ? '링크로 보내기' : `${name}에게`;
+  $('cHead').textContent = cm.fork && !letter ? '새 장면으로 마음 표현해보기' : replyTo ? `「${nameOf(replyTo) || '이름 없는 장면'}」에 답하기` : to === undefined ? (letter ? '편지 고치기' : '새 편지') : to === null ? '링크로 보내기' : `${name}에게`;
   $('keepRow').hidden = to === undefined;
   $('keepTxt').innerHTML = letter ? '<b>보관함의 편지도 이렇게 고치기</b><br>끄면 이번에 보내는 편지만 바뀌어요.' : '<b>보관함에도 넣어 두기</b><br>나중에 다시 보내거나 링크로 보낼 수 있어요.';
   $('keep').checked = !letter;
+  // 마음을 알아가는 흐름에서는 단계 이름도 바꿔요: 장면 → 마음 → 건네기
+  const tabs = cm.fork ? ['장면', '마음', '건네기'] : ['맥락', '설명', '장면'];
+  [...$('cTabs').children].forEach((t, i) => { t.textContent = tabs[i]; });
   $('pickSheet').hidden = true; $('compose').hidden = false;
   cstep(letter && to !== undefined ? (cm.fork ? 1.5 : 2) : 0);
 }
@@ -698,7 +707,8 @@ $('cClose').addEventListener('click', () => { prev.stop(); $('compose').hidden =
 function cstep(n) {
   cs = n;
   document.querySelectorAll('#compose .step').forEach(s => { s.hidden = +s.dataset.s !== n; });
-  [...$('cTabs').children].forEach((s, i) => s.classList.toggle('on', i === Math.floor(n)));
+  const tab = cm.fork ? (n >= 1.5 ? 2 : n) : n;
+  [...$('cTabs').children].forEach((s, i) => s.classList.toggle('on', i === tab));
   $('cBack').style.visibility = n ? 'visible' : 'hidden';
   $('cNext').hidden = n === 1.5; // 갈림길에서는 두 선택지 중 하나를 눌러요
   if (n === 1.5 && pic) $('forkPic').src = pic.url;
@@ -718,7 +728,7 @@ async function putPic(where) {
 }
 $('cNext').addEventListener('click', async () => {
   if (cs === 0) { if (!pic) return toast('장면을 먼저 골라 주세요'); return cstep(1); }
-  if (cs === 1) { if (!$('words').value.trim()) return toast('작품 설명을 적어 주세요'); return cstep(cm.fork ? 1.5 : 2); }
+  if (cs === 1) { if (!cm.fork && !$('words').value.trim()) return toast('작품 설명을 적어 주세요'); return cstep(cm.fork ? 1.5 : 2); }
   if (!pic) return toast('장면을 불러오는 중이에요. 잠시 뒤 다시 눌러 주세요');
   const btn = $('cNext'), label = btn.textContent; btn.disabled = true; btn.textContent = '저장하는 중…';
   const fields = { context: $('ctx').value.trim(), words: $('words').value.trim(), fragile: $('fragile').checked };
@@ -777,25 +787,35 @@ $('cNext').addEventListener('click', async () => {
   } finally { btn.disabled = false; btn.textContent = label; }
 });
 /* 갈림길: 만들어 보니 말로 해도 되는 마음이면 말로, 아니면 장면으로 */
-$('forkScene').addEventListener('click', () => cstep(2));
+$('forkScene').addEventListener('click', () => { if (!$('words').value.trim()) { toast('장면으로 보내려면 작품 설명이 필요해요'); return cstep(1); } cstep(2); });
 $('forkWords').addEventListener('click', () => {
   const open = $('plainBox').hidden; $('plainBox').hidden = !open; $('forkWords').classList.toggle('on', open);
   if (open) setTimeout(() => $('plain').focus(), 50);
+});
+// 장면과 적은 마음을 보관함에 넣어요 (상대에게는 가지 않아요)
+async function saveToBox() {
+  if (!pic) return;
+  const fields = { context: $('ctx').value.trim(), words: $('words').value.trim(), fragile: $('fragile').checked, updated_at: new Date().toISOString() };
+  let image_path = cm.letter?.image_path || null;
+  if (pic.blob || !image_path) image_path = await putPic('box');
+  const row = { ...fields, image_path };
+  const q = cm.letter ? sb.from('letters').update(row).eq('id', cm.letter.id) : sb.from('letters').insert(row);
+  const { data, error } = await q.select().single(); if (error) throw error;
+  box = [data, ...box.filter(x => x.id !== data.id)]; cm.letter = data;
+  if (pic.blob) pic = { url: pic.url, path: image_path };
+}
+$('forkKeep').addEventListener('click', async () => {
+  const btn = $('forkKeep'); btn.disabled = true;
+  try { await saveToBox(); prev.stop(); $('compose').hidden = true; toast('보관함에 넣어 두었어요. 언제든 다시 꺼내 볼 수 있어요'); refresh(); }
+  catch (err) { toast('넣어 두지 못했어요: ' + (err?.message || '알 수 없는 오류')); }
+  finally { btn.disabled = false; }
 });
 $('sendPlain').addEventListener('click', async () => {
   const v = $('plain').value.trim(); if (!v) return toast('보낼 말을 적어 주세요');
   const btn = $('sendPlain'); btn.disabled = true; btn.textContent = '보내는 중…';
   try {
     // 장면은 상대에게 보내지 않고, 원하면 보관함에만 남겨요
-    if ($('keepScene').checked && pic) {
-      const fields = { context: $('ctx').value.trim(), words: $('words').value.trim(), fragile: $('fragile').checked, updated_at: new Date().toISOString() };
-      let image_path = cm.letter?.image_path || null;
-      if (pic.blob || !image_path) image_path = await putPic('box');
-      const row = { ...fields, image_path };
-      const q = cm.letter ? sb.from('letters').update(row).eq('id', cm.letter.id) : sb.from('letters').insert(row);
-      const { data, error } = await q.select().single(); if (error) throw error;
-      box = [data, ...box.filter(x => x.id !== data.id)];
-    }
+    if ($('keepScene').checked) await saveToBox();
     const { data: m, error } = await sb.from('messages').insert({ sender: me.id, recipient: cm.to, kind: 'text', body: v }).select().single();
     if (error) throw error;
     if (!msgs.some(x => x.id === m.id)) msgs.push(m);
