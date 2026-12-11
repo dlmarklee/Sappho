@@ -648,10 +648,13 @@ function pickTarget(l) {
   showPick('어디로 보낼까요?', items);
 }
 // 대화방의 봉투 버튼: 보관함에서 고르거나 새로 쓰기
-// 대화방에서 쓰는 편지는 장면을 보내기 전에 "말로 할까, 장면으로 건넬까"를 한 번 물어요 (fork)
+// 세 갈래: 말 건네기는 바로 말하기, 콜라주로 그리기는 마음을 알아가는 길(말을 찾으면 말로, 못 찾으면 장면으로),
+// 장면 편지는 보관함에 만들어 둔 장면을 골라 보내는 곳이에요.
 $('artBtn').addEventListener('click', () => {
   const to = openId;
-  if (!box.length) return openComposer({ to, fork: true });
+  if (!box.length) return toast('보관함에 장면이 아직 없어요. 콜라주로 그리기에서 마음을 표현해 보세요');
+  showPick('어떤 장면을 보낼까요?', box.map(l => ({ label: boxLabel(l), sub: `${shortWhen(l.updated_at)} 고침` + (l.fragile ? ' · 닳는 편지' : ''), path: l.image_path || null, onClick: () => openComposer({ letter: l, to }) })));
+});
   showPick('어떤 편지를 보낼까요?', [{ label: '새 장면으로 마음 표현해보기', sub: '만들다 보면 할 말을 알게 될 수도 있어요. 보낼지는 마지막에 정해요', icon: '+', onClick: () => openComposer({ to, fork: true }) },
     ...box.map(l => ({ label: boxLabel(l), sub: `${shortWhen(l.updated_at)} 고침` + (l.fragile ? ' · 닳는 편지' : ''), path: l.image_path || null, onClick: () => openComposer({ letter: l, to, fork: true }) }))]);
 });
