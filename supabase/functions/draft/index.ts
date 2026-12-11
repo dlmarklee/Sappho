@@ -41,12 +41,15 @@ async function callClaude(content: unknown[], maxTokens: number) {
 
 async function echo(name: string) {
   if (!name) return { error: "no_name" };
+  // 기준: 두 낱말 이상인 이름은 무조건 말놀이. 한 낱말이면 평범한 구체 명사만 빼고 해요.
+  const multi = /\s/.test(name);
   const prompt = `두 사람이 말로 정의하기 어려운 관계 안에서 장면(그림, 사진, 콜라주)을 주고받아요. 받는 사람이 방금 한 장면에 이름을 지어 주었어요.
 이름: ${name}
 
-먼저 판단하세요. 이 이름이 여러 방향으로 읽힐 수 있나요? (추상적이거나, 비유적이거나, 뜻이 겹치거나, 문법이 조금 어긋나서 여러 해석이 열리는 이름)
-- 뜻이 하나로 분명한 평범한 이름(예: 커피, 산책, 우리 집)이면 "없음" 한 단어만 출력하세요.
-- 여러 방향으로 읽힐 수 있으면, 이름에 대해 더 생각해 볼 수 있도록 운율을 맞춘 말놀이를 해 주세요.
+${multi ? "이름에 대해 더 생각해 볼 수 있도록 운율을 맞춘 말놀이를 해 주세요. (이 이름은 두 낱말 이상이라 반드시 말놀이를 해요. \"없음\"이라고 답하지 마세요.)" : `이 이름은 한 낱말이에요. 먼저 말놀이를 할지 정하세요.
+- 하지 않는 경우: 구체적인 사물, 장소, 사람, 행동을 가리키는 평범한 낱말 하나. 예: 커피, 산책, 엄마, 학교, 바다, 고양이. 이때는 "없음" 한 단어만 출력하세요.
+- 하는 경우: 그 밖의 모든 낱말. 추상어, 한자어 개념어(예: 숭고, 간계, 흔적, 경계), 지어낸 말, 비유, 감정, 시간이나 계절의 느낌. 헷갈리면 하세요.
+말놀이를 한다면 이름에 대해 더 생각해 볼 수 있도록 운율을 맞춰 주세요.`}
 
 말놀이 규칙
 - 모두 5~6줄. 첫 줄은 이름 그대로.
@@ -64,7 +67,7 @@ async function echo(name: string) {
   }
   const text = (out.content ?? []).filter((b: { type: string }) => b.type === "text").map((b: { text: string }) => b.text).join("").trim();
   // 여러 방향으로 읽히지 않는 이름이면 말놀이를 하지 않아요 (빈 목록)
-  if (/^없음[.。]?$/.test(text)) return { lines: [] };
+  if (!multi && /^없음[.。]?$/.test(text)) return { lines: [] };
   let lines = text.split("\n").map((l: string) => l.replace(/^[\s\d.\-·*>"'「」『』]+|["'「」『』\s]+$/g, "").trim()).filter((l: string) => l && l.length <= 30);
   if (lines[0] !== name) lines = [name, ...lines.filter((l: string) => l !== name)];
   lines = lines.slice(0, 6);
