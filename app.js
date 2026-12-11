@@ -390,7 +390,7 @@ function renderChat(jump) {
     }
     row.append(meta); th.append(row);
     if (m.kind === 'art' && m.named && !self) {
-      if (Array.isArray(m.name_echo)) { if (m.name_echo.length) th.append(echoBlock(m)); } else if (mine) makeEcho(m);
+      const ec = echoFor(m); if (ec) th.append(ec);
     }
   });
   if (jump || atBottom) th.scrollTop = th.scrollHeight;
@@ -418,6 +418,20 @@ function echoBlock(m) {
   all.forEach((l, i) => { const p = el('p', i === 0 ? 'intro' : i === 1 ? 'name' : '', l); if (!seen) p.style.animationDelay = (i * ECHO_STEP - gone) + 's'; box.append(p); });
   return box;
 }
+// 이름이 지어진 편지 하나에 대해: 말놀이가 있으면 보여 주고, 없으면 (보낸 사람이면) 만들어요. 실패하면 이유를 그 자리에 적어요.
+const echoErr = {};
+function echoFor(m) {
+  if (!m || m.kind !== 'art' || !m.named) return null;
+  if (Array.isArray(m.name_echo)) return m.name_echo.length ? echoBlock(m) : null;
+  if (m.sender !== me.id) return null;
+  if (echoErr[m.id]) return el('p', 'echoerr', '이름 말놀이를 만들지 못했어요 · ' + echoErr[m.id]);
+  makeEcho(m); return el('p', 'echoerr', '이름 말놀이를 만드는 중…');
+}
+function rerenderEcho() {
+  if (!$('vChat').hidden) renderChat();
+  if (!$('boxSheet').hidden && openLetterId) renderBoxLetter();
+  if (cur) showName();
+}
 const echoAsked = new Set();
 async function makeEcho(m) {
   if (echoAsked.has(m.id)) return; echoAsked.add(m.id);
@@ -427,14 +441,20 @@ async function makeEcho(m) {
     const { data: saved, error: e2 } = await sb.rpc('set_name_echo', { p_message: m.id, p_lines: data.lines });
     if (e2) throw e2;
     msgs = msgs.map(x => x.id === m.id ? { ...x, name_echo: saved || data.lines } : x);
-    if (!$('vChat').hidden) renderChat();
+    if (cur && cur.id === m.id) cur = { ...cur, name_echo: saved || data.lines };
   } catch (e) {
     console.warn('name echo', e);
-    if (!sessionStorage.getItem('echoWarned')) {
-      sessionStorage.setItem('echoWarned', '1');
-      toast(/set_name_echo|function|schema cache/i.test(String(e?.message || e)) ? '이름 말놀이를 쓰려면 Supabase에서 0008_name_echo.sql을 실행해 주세요.' : '이름 말놀이를 쓰려면 Supabase의 draft 함수를 다시 올려 주세요.');
-    }
+    const ctx = await e?.context?.json?.().catch(() => null);
+    const t = String(ctx?.error || e?.message || e || '');
+    echoErr[m.id] = /set_name_echo|schema cache|function public/i.test(t) ? 'Supabase에서 0008_name_echo.sql을 실행해 주세요'
+      : /old_draft/.test(t) ? 'Supabase의 draft 함수를 새 코드로 다시 올려 주세요'
+      : /no_credit/.test(t) ? 'Anthropic 크레딧이 떨어졌어요'
+      : /not_allowed/.test(t) ? '이 계정은 Claude를 쓸 수 없게 되어 있어요'
+      : /not_named/.test(t) ? '이름이 아직 저장되지 않았어요'
+      : (t.slice(0, 80) || '알 수 없는 오류');
+    echoAsked.delete(m.id); // 다음에 다시 시도할 수 있게
   }
+  rerenderEcho();
 }
 $('send').addEventListener('click', sendText);
 $('txt').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); sendText(); } });
@@ -540,6 +560,7 @@ function showName() {
       : cur.sender === me.id && cur.recipient === me.id ? '나와의 채팅에서는 이름을 짓지 않아요. 링크나 대화방으로 보내면 받는 사람이 지어요.'
       : '받는 사람이 장면을 보고 이름이나 장면으로 답하면 여기에 남아요.';
   }
+  const ne = $('nameEcho'); ne.textContent = ''; const ec = !canName && echoFor(cur); if (ec) ne.append(ec);
   showReplyState();
 }
 /* ---------- 장면으로 답하기: 이름 대신 장면으로. 둘 중 하나만 할 수 있어요 ---------- */
@@ -653,6 +674,7 @@ function renderBoxLetter() {
     const lv = Math.round(damageLevel(damage[m.id]) * 100);
     t.append(el('div', 'nm', whereLabel(m)), el('div', 'pv', [shortWhen(m.created_at), m.named ? `이름: ${m.named}` : st, lv ? `${lv}% 지워짐` : ''].filter(Boolean).join(' · ')));
     row.append(t);
+    const ec = echoFor(m); if (ec) { ec.classList.add('inrow'); t.append(ec); }
     if (linkMsg && lk) {
       const again = el('button', 'ghost', '링크 다시 보내기'); again.addEventListener('click', () => shareUrl(linkUrl(lk.key)));
       const cutB = el('button', 'ghost', '거두기'); let armed2 = 0;
