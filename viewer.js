@@ -12,7 +12,10 @@ const T = {
   wearCam: .28, dwellCam: .6,  // 닳는 편지: 더 천천히, 그리고 시선이 0.6초쯤 한 곳에 머물 때만 닳아요
   // 흐림: [줄이는 배율, 시선에서 닿는 거리]. 배율이 클수록 더 뭉개져요
   blur: [[8, 1.9], [17, 1.5], [34, 1.15]],
-  base: 3,        // 그 밖의 모든 곳에 깔리는 장면의 흐림 (클수록 뭉개져요. 원본 그대로는 어디에도 나오지 않아요)
+  base: 3,        // 그 밖의 곳에 깔리는 장면의 흐림 (클수록 뭉개져요)
+  // 흐림은 장면 전체가 아니라 무작위로 흩어진 조각에만 들어가요. 나머지는 그린 그대로 선명해요.
+  // 조각 수, 조각 크기(장면 짧은 변 대비 최소~최대). 편지마다 자리가 다르고, 같은 편지는 늘 같은 자리예요.
+  patches: 9, patchR: [.1, .24],
   dim: .12,       // 화면 전체를 늘 이만큼 어둡게
   hide: .9,       // 비껴 보지 않은 곳을 덮는 어둠의 진하기
   core: .35, reveal: 2.0, decay: .07, decayStill: .48, fovEat: 2.5,
@@ -30,6 +33,9 @@ export function makeViewer(view) {
   const tmp = document.createElement('canvas'), tx = tmp.getContext('2d');
   const mc = document.createElement('canvas'), mx = mc.getContext('2d');
   let W = 1, H = 1, SW = 1, SH = 1, dpr = 1, fit = { x: 0, y: 0, w: 0, h: 0 }, blurs = [], baseBlur = null;
+  const pc = document.createElement('canvas'), px2 = pc.getContext('2d'); // 흐림이 들어갈 조각들
+  const sharp = document.createElement('canvas'), shx = sharp.getContext('2d');
+  let spots = [];
   const MW = 40; let MH = 40, mask = new Float32Array(MW * MH);
   let mode = 'ptr', gx = .5, gy = .5, pgx = .5, pgy = .5, motion = 0, present = false, eyeJolt = 0, veil = 1;
   let run = false, last = 0, raf = 0, still = 0;
@@ -68,10 +74,31 @@ export function makeViewer(view) {
     view.width = Math.round(SW * dpr); view.height = Math.round(SH * dpr);
     const s = Math.min(SW / W, SH / H); fit = { w: W * s, h: H * s, x: (SW - W * s) / 2, y: (SH - H * s) / 2 };
     tmp.width = SW; tmp.height = SH;
-    buildBlurs();
+    buildPatches(); buildBlurs();
     MH = Math.max(8, Math.round(MW * SH / SW)); mask = new Float32Array(MW * MH); mc.width = MW; mc.height = MH;
   }
+  // 편지마다 정해진 자리에 흐림 조각을 흩뿌려요 (장면 좌표라서 화면을 돌려도 같은 자리)
+  function makeSpots(seed) {
+    let h = 2166136261; for (const ch of String(seed)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+    let s = (h >>> 0) % 2147483646 + 1; const r = () => (s = s * 16807 % 2147483647) / 2147483647;
+    spots = [];
+    for (let i = 0; i < T.patches; i++) spots.push({ u: r(), v: r(), k: T.patchR[0] + r() * (T.patchR[1] - T.patchR[0]), sx: .7 + r() * .6 });
+  }
+  function buildPatches() {
+    pc.width = SW; pc.height = SH; px2.clearRect(0, 0, SW, SH);
+    const short = Math.min(fit.w, fit.h);
+    for (const p of spots) {
+      const cx = fit.x + p.u * fit.w, cy = fit.y + p.v * fit.h, rr = p.k * short;
+      px2.save(); px2.translate(cx, cy); px2.scale(p.sx, 1 / p.sx);
+      const g = px2.createRadialGradient(0, 0, 0, 0, 0, rr);
+      g.addColorStop(0, '#000'); g.addColorStop(.6, '#000'); g.addColorStop(1, 'rgba(0,0,0,0)');
+      px2.fillStyle = g; px2.fillRect(-rr, -rr, 2 * rr, 2 * rr); px2.restore();
+    }
+    sharp.width = SW; sharp.height = SH;
+  }
   function buildBlurs() {
+    shx.fillStyle = '#000'; shx.fillRect(0, 0, SW, SH); shx.imageSmoothingQuality = 'high';
+    shx.drawImage(src, fit.x, fit.y, fit.w, fit.h);
     baseBlur = blurAt(T.base);
     blurs = T.blur.map(([f, reach]) => ({ c: blurAt(f), reach }));
   }
@@ -83,6 +110,10 @@ export function makeViewer(view) {
       sc.drawImage(src, fit.x / f, fit.y / f, fit.w / f, fit.h / f);
       const big = document.createElement('canvas'), bc = big.getContext('2d'); big.width = SW; big.height = SH;
       bc.imageSmoothingQuality = 'high'; bc.drawImage(sm, 0, 0, SW, SH);
+      // 흐림은 조각 자리에만 남기고, 나머지는 선명한 장면 위에 얹어요
+      bc.globalCompositeOperation = 'destination-in'; bc.drawImage(pc, 0, 0);
+      bc.globalCompositeOperation = 'destination-over'; bc.drawImage(sharp, 0, 0);
+      bc.globalCompositeOperation = 'source-over';
       return big;
     }
   }
@@ -230,12 +261,14 @@ export function makeViewer(view) {
 
   return {
     // opts.damage: 저장된 훼손({w, h, cells}), opts.wear: 이 사람이 볼 때 장면이 닳는지, opts.onWear(cells, level): 닳을 때마다
+    // opts.seed: 흐림 조각의 자리를 정하는 값 (편지 아이디). 같은 편지는 늘 같은 자리에 흐림이 들어가요.
     start(img, opts = {}) {
       W = img.naturalWidth || img.width; H = img.naturalHeight || img.height;
       const s = Math.min(1, 1400 / Math.max(W, H)); W = Math.round(W * s); H = Math.round(H * s);
       orig.width = W; orig.height = H; ox.drawImage(img, 0, 0, W, H);
       src.width = W; src.height = H;
       DW = DMG_W; DH = Math.max(8, Math.round(DMG_W * H / W)); dmc.width = DW; dmc.height = DH;
+      makeSpots(opts.seed ?? Math.random());
       wear = !!opts.wear; onWear = opts.onWear || null; dmgDirty = false; plain = !!opts.plain;
       dmg = (opts.wear || opts.damage) ? new Float32Array(DW * DH) : null;
       if (dmg && opts.damage) this.setDamage(opts.damage, true);
