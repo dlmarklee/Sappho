@@ -199,6 +199,7 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
 /* 표현하는 세 가지 길: 말, 장면 편지, 콜라주. 평소에는 같은 무게로 셋이 나란히 */
 .bar .way{flex:1 1 0;min-width:0;min-height:64px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;padding:8px 4px;border:1px solid var(--line);border-radius:16px;background:var(--paper);color:var(--ink);font:400 14px "Gowun Dodum",sans-serif;cursor:pointer}
 .bar .way svg{flex:none}
+.bar .way span{word-break:keep-all;text-align:center;line-height:1.35}
 .bar:not(.typing) textarea,.bar:not(.typing) #send{display:none}
 .bar:not(.typing){align-items:stretch}
 /* 말을 고르면 대화창이 커지고, 장면과 콜라주는 옆으로 비켜서 작은 단추가 돼요 */
@@ -213,8 +214,8 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
   <main class="scroll" id="thread" aria-live="polite"></main>
   <footer class="bar" id="bar">
     <button class="way" id="talkBtn" type="button" aria-label="말 건네기"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/></svg><span>말 건네기</span></button>
+    <button class="way" id="drawBtn" type="button" aria-label="콜라주로 마음 표현하기" title="콜라주로 마음 표현하기"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="10" height="9" rx="1"/><rect x="9" y="10" width="12" height="10" rx="1"/><path d="M5 18l3-3"/></svg><span>콜라주로 마음 표현하기</span></button>
     <button class="way" id="artBtn" type="button" aria-label="장면 편지" title="장면 편지"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/></svg><span>장면 편지</span></button>
-    <button class="way" id="drawBtn" type="button" aria-label="콜라주로 그리기" title="콜라주로 그리기"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="10" height="9" rx="1"/><rect x="9" y="10" width="12" height="10" rx="1"/><path d="M5 18l3-3"/></svg><span>콜라주로 그리기</span></button>
     <textarea id="txt" rows="1" placeholder="말 건네기" aria-label="메시지"></textarea>
     <button class="pill go" id="send">보내기</button>
   </footer>
@@ -228,6 +229,11 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
 .tabs{display:flex;gap:6px}
 .tabs span{font-size:13px;padding:3px 10px;border-radius:999px;border:1px solid var(--line);color:var(--mute);white-space:nowrap}
 .tabs span.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
+/* 편지 쓰기: 제목이 길면 단계 표시는 아랫줄로 내려가요 */
+#compose .shead{flex-wrap:wrap;row-gap:6px}
+#compose .shead .ghost{white-space:nowrap;flex:none}
+#compose .shead h2{flex:1 1 auto;white-space:nowrap}
+#compose .shead .tabs{margin-left:auto}
 .sbody{flex:1;overflow-y:auto;padding:18px 16px;max-width:640px;width:100%;margin:0 auto;display:flex;flex-direction:column;gap:14px}
 .sfoot{display:flex;justify-content:space-between;gap:8px;padding:10px 16px calc(10px + env(safe-area-inset-bottom));border-top:1px solid var(--line);max-width:640px;width:100%;margin:0 auto}
 .drop{border:1.5px dashed var(--line);border-radius:14px;min-height:160px;display:grid;place-items:center;text-align:center;color:var(--mute);padding:12px;cursor:pointer;background:var(--paper)}
@@ -388,6 +394,6 @@ button.opt.fork.on{border-color:var(--ink)}
 </section>
 
 <div id="toast" role="status"></div>
-<script type="module" src="app.js?v=2612120015"></script>
+<script type="module" src="app.js?v=2612120030b"></script>
 </body>
 </html>

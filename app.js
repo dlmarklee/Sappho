@@ -336,7 +336,7 @@ function openChat(id) {
 // 말 건네기를 고르면 대화창이 커져요. 비운 채로 빠져나가면 다시 세 갈래로 돌아와요.
 $('talkBtn').addEventListener('click', () => { $('bar').classList.add('typing'); $('txt').focus(); });
 $('txt').addEventListener('blur', () => setTimeout(() => { if (!$('txt').value.trim() && document.activeElement !== $('txt')) $('bar').classList.remove('typing'); }, 200));
-// 콜라주로 그리기: 새 장면으로 마음 표현해보기를 콜라주부터 열어요
+// 콜라주로 마음 표현하기: 새 장면으로 마음 표현해보기를 콜라주부터 열어요
 $('drawBtn').addEventListener('click', () => { openComposer({ to: openId, fork: true }); $('collageBtn').click(); });
 $('chatBack').addEventListener('click', () => { location.hash = ''; });
 let unf = 0;
@@ -647,11 +647,11 @@ function pickTarget(l) {
   items.push({ label: '나와의 채팅', sub: '나에게 보내요', person: me, onClick: () => openComposer({ letter: l, to: me.id }) });
   showPick('어디로 보낼까요?', items);
 }
-// 세 갈래: 말 건네기는 바로 말하기, 콜라주로 그리기는 마음을 알아가는 길(말을 찾으면 말로, 못 찾으면 장면으로),
+// 세 갈래: 말 건네기는 바로 말하기, 콜라주로 마음 표현하기는 마음을 알아가는 길(말을 찾으면 말로, 못 찾으면 장면으로),
 // 장면 편지는 보관함에 만들어 둔 장면을 골라 보내는 곳이에요.
 $('artBtn').addEventListener('click', () => {
   const to = openId;
-  if (!box.length) return toast('보관함에 장면이 아직 없어요. 콜라주로 그리기에서 마음을 표현해 보세요');
+  if (!box.length) return toast('보관함에 장면이 아직 없어요. 콜라주로 마음 표현하기에서 시작해 보세요');
   showPick('어떤 장면을 보낼까요?', box.map(l => ({ label: boxLabel(l), sub: `${shortWhen(l.updated_at)} 고침` + (l.fragile ? ' · 닳는 편지' : ''), path: l.image_path || null, onClick: () => openComposer({ letter: l, to }) })));
 });
 
