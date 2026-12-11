@@ -13,6 +13,7 @@ const T = {
   // 흐림: [줄이는 배율, 시선에서 닿는 거리]. 배율이 클수록 더 뭉개져요
   blur: [[8, 1.9], [17, 1.5], [34, 1.15]],
   base: 3,        // 그 밖의 곳에 깔리는 장면의 흐림 (클수록 뭉개져요)
+  blurRef: 360,   // 흐림 배율은 장면이 이 크기(짧은 변, 화면 px)로 보일 때 기준. 컴퓨터처럼 크게 보이면 그만큼 더 흐려져요
   // 장면은 흐리게 보이지만, 세로로 폭이 있는 한 줄만 그린 그대로 선명해요.
   // 그 줄이 어디인지는 편지마다 무작위라 받는 사람은 몰라요. 경계는 부드럽게 녹여서 티가 나지 않게.
   band: .18,      // 선명한 줄의 폭 (장면 가로 대비)
@@ -102,6 +103,7 @@ export function makeViewer(view) {
     blurs = T.blur.map(([f, reach]) => ({ c: blurAt(f), reach }));
   }
   function blurAt(f) {
+    f *= Math.max(1, Math.min(fit.w, fit.h) / T.blurRef); // 화면이 커도 같은 정도로 흐려 보이게
     {
       const sm = document.createElement('canvas'), sc = sm.getContext('2d');
       sm.width = Math.max(2, Math.round(SW / f)); sm.height = Math.max(2, Math.round(SH / f));
