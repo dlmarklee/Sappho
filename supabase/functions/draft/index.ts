@@ -30,6 +30,47 @@ const TONES: Record<string, string> = {
   story: "해설의 내용은 같되, 장면 속 장면을 짧은 이야기처럼 풀어서.",
 };
 
+async function callClaude(content: unknown[], maxTokens: number) {
+  const r = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: { "x-api-key": Deno.env.get("ANTHROPIC_API_KEY")!, "anthropic-version": "2023-06-01", "content-type": "application/json" },
+    body: JSON.stringify({ model: Deno.env.get("ANTHROPIC_MODEL") ?? "claude-sonnet-5-5", max_tokens: maxTokens, messages: [{ role: "user", content }] }),
+  });
+  return { r, out: await r.json() };
+}
+
+async function echo(name: string) {
+  if (!name) return { error: "no_name" };
+  const prompt = `두 사람이 말로 정의하기 어려운 관계 안에서 장면(그림, 사진, 콜라주)을 주고받아요. 받는 사람이 방금 한 장면에 이름을 지어 주었어요.
+이름: ${name}
+
+먼저 판단하세요. 이 이름이 여러 방향으로 읽힐 수 있나요? (추상적이거나, 비유적이거나, 뜻이 겹치거나, 문법이 조금 어긋나서 여러 해석이 열리는 이름)
+- 뜻이 하나로 분명한 평범한 이름(예: 커피, 산책, 우리 집)이면 "없음" 한 단어만 출력하세요.
+- 여러 방향으로 읽힐 수 있으면, 이름에 대해 더 생각해 볼 수 있도록 운율을 맞춘 말놀이를 해 주세요.
+
+말놀이 규칙
+- 모두 5~6줄. 첫 줄은 이름 그대로.
+- 목적은 운율이에요. 이름과 글자 수와 리듬을 맞추고, 소리(첫소리, 받침, 모음)를 닮게 해서 귀에 운이 맞게 들리도록.
+- 각 줄은 소리는 닮았지만 뜻이 다른 말이라서, 이름이 될 수도 있었던 다른 해석과 결을 비춰 보여요. 가능하면 실제로 있는 낱말로.
+  예: 공간의 흔적 / 공감의 흔적 / 곳간의 흔적 / 공간의 흉터 / 공가는 흔한 적 / 공간의 흔들림
+- 문법이 조금 어긋나도 괜찮아요. 말이 흔들리며 새 뜻이 비쳐 보이는 게 목적이에요.
+- 한 줄은 20자 이내. 해설, 따옴표, 번호, 기호 없이 한 줄에 하나씩만 출력.
+- 욕설, 비하, 성적인 말, 사람을 탓하는 말은 쓰지 말 것.`;
+  const { r, out } = await callClaude([{ type: "text", text: prompt }], 300);
+  if (!r.ok) {
+    const msg = String(out?.error?.message ?? "");
+    if (/credit balance|billing|purchase credits/i.test(msg)) return { error: "no_credit" };
+    return { error: msg || "claude_error" };
+  }
+  const text = (out.content ?? []).filter((b: { type: string }) => b.type === "text").map((b: { text: string }) => b.text).join("").trim();
+  // 여러 방향으로 읽히지 않는 이름이면 말놀이를 하지 않아요 (빈 목록)
+  if (/^없음[.。]?$/.test(text)) return { lines: [] };
+  let lines = text.split("\n").map((l: string) => l.replace(/^[\s\d.\-·*>"'「」『』]+|["'「」『』\s]+$/g, "").trim()).filter((l: string) => l && l.length <= 30);
+  if (lines[0] !== name) lines = [name, ...lines.filter((l: string) => l !== name)];
+  lines = lines.slice(0, 6);
+  return lines.length >= 3 ? { lines } : { error: "bad_lines" };
+}
+
 Deno.serve(async (req) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
   try {
@@ -42,7 +83,10 @@ Deno.serve(async (req) => {
     const allowed = (Deno.env.get("DRAFT_ALLOWED_EMAILS") ?? "").split(",").map((s) => s.trim().toLowerCase()).filter(Boolean);
     if (allowed.length && !allowed.includes((user.email ?? "").toLowerCase())) return json({ error: "not_allowed" }, 403);
 
-    const { context = "", heart = "", tone = "plain", image } = await req.json();
+    const body = await req.json();
+    // 이름의 메아리: 받는 사람이 지은 이름을 소리가 닮은 다른 말들로 미끄러뜨려요
+    if (body?.mode === "echo") return json(await echo(String(body.name ?? "").trim().slice(0, 60)));
+    const { context = "", heart = "", tone = "plain", image } = body;
     const prompt = `한 사람이 마음을 담아 고르거나 만든 장면(그림, 사진, 콜라주 무엇이든)을 다른 사람에게 보내요. 받는 사람은 장면을 보기 전에 이 작품 설명을 먼저 읽고, 장면은 맨 마지막에 곁눈으로만 흐릿하게 보게 됩니다. 그래서 이 설명만 읽어도 장면이 눈앞에 그려지고, 그 뜻이 은근히 전해져야 해요.
 
 이 장면에는 제목이 없어요. 이름은 받는 사람이 장면을 다 보고 나서 지어 줘요.

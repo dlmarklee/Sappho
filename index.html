@@ -184,6 +184,15 @@ label.f textarea{min-height:110px;resize:vertical;line-height:1.6}
 .mine .bub{background:var(--mine);color:var(--mineInk);border-color:transparent;border-radius:18px 18px 6px 18px}
 .meta{font-size:13px;color:var(--mute);padding:0 6px;display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .day{align-self:center;font-size:13px;color:var(--mute);padding:2px 12px;border-radius:999px;background:var(--paper)}
+/* 이름 말놀이: 누구의 말도 아닌, 이 공간이 하는 혼잣말처럼 */
+.echo{align-self:center;text-align:center;margin:6px 0 10px;display:flex;flex-direction:column;gap:6px;max-width:86%}
+.echo p{margin:0;font:400 15px/1.5 "Gowun Batang",serif;color:var(--mute);letter-spacing:.06em;opacity:0;animation:echoIn 1.6s ease forwards}
+.echo p.intro{font:400 12px/1.5 "Gowun Dodum",sans-serif;letter-spacing:0;margin-bottom:4px}
+.echo p.name{color:var(--ink)}
+.echo.seen p{animation:none;opacity:.6}
+.echo.seen p.name{opacity:.85}
+@keyframes echoIn{0%{opacity:0;filter:blur(4px);transform:translateY(4px)}100%{opacity:.8;filter:blur(0);transform:none}}
+@media (prefers-reduced-motion:reduce){.echo p{animation:none;opacity:.75}}
 .env{width:min(300px,72vw);text-align:left;padding:0;border:1px solid var(--line);border-radius:14px;background:var(--paper);overflow:hidden;position:relative;box-shadow:0 2px 0 var(--line)}
 .env .flap{height:62px;background:linear-gradient(160deg,color-mix(in srgb,var(--paper) 60%,var(--line)),var(--paper));clip-path:polygon(0 0,100% 0,100% 30%,50% 100%,0 30%)}
 .env .sl{position:absolute;left:50%;top:44px;width:34px;height:34px;margin-left:-17px;border-radius:50%;background:var(--seal);color:#fff8f3;display:grid;place-items:center;font:700 15px "Gowun Batang",serif;box-shadow:0 2px 0 color-mix(in srgb,var(--seal) 60%,#000)}
@@ -394,6 +403,6 @@ button.opt.fork.on{border-color:var(--ink)}
 </section>
 
 <div id="toast" role="status"></div>
-<script type="module" src="app.js?v=2612120035"></script>
+<script type="module" src="app.js?v=2612120100"></script>
 </body>
 </html>

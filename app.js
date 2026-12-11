@@ -357,7 +357,7 @@ function renderChat(jump) {
   th.textContent = '';
   const list = msgs.filter(m => (m.sender === openId && m.recipient === me.id) || (m.recipient === openId && m.sender === me.id));
   const self = openId === me.id;
-  if (!list.length) { const e = el('div', 'empty'); e.append(el('b', null, self ? '나에게 먼저 남겨 보세요' : '첫 말을 건네 보세요')); e.append(document.createTextNode('왼쪽 아래 봉투 버튼으로 장면 편지를 쓸 수 있어요.')); th.append(e); }
+  if (!list.length) { const e = el('div', 'empty'); e.append(el('b', null, self ? '나에게 먼저 남겨 보세요' : '첫 말을 건네 보세요')); e.append(document.createTextNode('아래에서 말로 건네거나, 콜라주로 마음을 표현하거나, 장면 편지를 보낼 수 있어요.')); th.append(e); }
   let lastDay = '';
   list.forEach(m => {
     const d = dayLabel(m.created_at); if (d !== lastDay) { th.append(el('div', 'day', d)); lastDay = d; }
@@ -389,8 +389,52 @@ function renderChat(jump) {
       meta.append(d2);
     }
     row.append(meta); th.append(row);
+    if (m.kind === 'art' && m.named && !self) {
+      if (Array.isArray(m.name_echo)) { if (m.name_echo.length) th.append(echoBlock(m)); } else if (mine) makeEcho(m);
+    }
   });
   if (jump || atBottom) th.scrollTop = th.scrollHeight;
+}
+
+/* 이름의 메아리: 받은 이름이 여러 방향으로 읽힐 때, Claude가 운율을 맞춘 말놀이로 이름의 다른 결을 비춰 봐요.
+   대화방 한가운데에 시스템 문구처럼 처음 한 번만 한 줄씩 떠오르고, 그 뒤로는 흐린 기록으로 남아요. */
+const ECHO_INTRO = '이름에 대해 더 생각해 보려고, 이런 말놀이를 해 보았어요';
+const ECHO_STEP = 1.3; // 한 줄이 떠오르는 간격(초)
+const echoStart = {};
+function echoBlock(m) {
+  const lines = m.name_echo;
+  const key = 'echoSeen:' + m.id; let seen = false;
+  try { seen = localStorage.getItem(key) === '1'; } catch (_) {}
+  const box = el('div', 'echo' + (seen ? ' seen' : ''));
+  box.setAttribute('role', 'note'); box.setAttribute('aria-label', ECHO_INTRO + ': ' + lines.join(', '));
+  const all = [ECHO_INTRO, ...lines], total = all.length * ECHO_STEP + 1.6;
+  let gone = 0;
+  if (!seen) {
+    // 다시 그려져도 떠오르던 자리부터 이어지게
+    const t0 = echoStart[m.id] ??= performance.now(); gone = (performance.now() - t0) / 1000;
+    const done = () => { try { localStorage.setItem(key, '1'); } catch (_) {} };
+    if (gone > total) { done(); box.classList.add('seen'); } else setTimeout(done, (total - gone) * 1000);
+  }
+  all.forEach((l, i) => { const p = el('p', i === 0 ? 'intro' : i === 1 ? 'name' : '', l); if (!seen) p.style.animationDelay = (i * ECHO_STEP - gone) + 's'; box.append(p); });
+  return box;
+}
+const echoAsked = new Set();
+async function makeEcho(m) {
+  if (echoAsked.has(m.id)) return; echoAsked.add(m.id);
+  try {
+    const { data, error } = await sb.functions.invoke('draft', { body: { mode: 'echo', name: m.named } });
+    if (error || !Array.isArray(data?.lines)) throw error || new Error('old_draft');
+    const { data: saved, error: e2 } = await sb.rpc('set_name_echo', { p_message: m.id, p_lines: data.lines });
+    if (e2) throw e2;
+    msgs = msgs.map(x => x.id === m.id ? { ...x, name_echo: saved || data.lines } : x);
+    if (!$('vChat').hidden) renderChat();
+  } catch (e) {
+    console.warn('name echo', e);
+    if (!sessionStorage.getItem('echoWarned')) {
+      sessionStorage.setItem('echoWarned', '1');
+      toast(/set_name_echo|function|schema cache/i.test(String(e?.message || e)) ? '이름 말놀이를 쓰려면 Supabase에서 0008_name_echo.sql을 실행해 주세요.' : '이름 말놀이를 쓰려면 Supabase의 draft 함수를 다시 올려 주세요.');
+    }
+  }
 }
 $('send').addEventListener('click', sendText);
 $('txt').addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && !matchMedia('(pointer:coarse)').matches) { e.preventDefault(); sendText(); } });
